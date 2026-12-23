@@ -10,9 +10,9 @@ Makes the detachable keyboard's backlight, Fn keys, Fn-lock and mic-mute LED wor
 
 ## What it changes
 - Installs the `dkms` package if it is missing.
-- Registers and builds the DKMS package `zenbook-duo-hid-asus` version `1.6` (source copied to `/usr/src/zenbook-duo-hid-asus-1.6`), installed to `/updates/dkms`. It adds the Duo IDs (the touchpad stays on `hid-multitouch`), clamps feature reports to the device's report length, rewrites the `0x5a` hotkey descriptor, and adds the missing Duo key codes.
+- Registers and builds the DKMS package `zenbook-duo-hid-asus` version `1.7` (source copied to `/usr/src/zenbook-duo-hid-asus-1.7`), installed to `/updates/dkms`. It adds the Duo IDs (the touchpad stays on `hid-multitouch`), clamps feature reports to the device's report length, rewrites the `0x5a` hotkey descriptor, and adds the missing Duo key codes.
 - Drops the battery report before it reaches the hotkeys. The battery level on the desktop comes from BlueZ, which reads the keyboard's GATT Battery Service as soon as it connects over Bluetooth; UPower lists it as a keyboard and the Plasma battery applet shows it. The driver registers no battery of its own: the hotkey report carries no level until the next 1% change, and UPower hides BlueZ's entry while a kernel battery exists for the same keyboard.
-- Separate sources for 7.2.x and 7.3.x (`dkms/src/7.2`, `dkms/src/7.3`); `dkms.conf` limits builds to those series (`BUILD_EXCLUSIVE_KERNEL="^7\.[23]\."`). It is built only for kernels whose headers are installed.
+- Separate sources for 7.2.x, 7.3.x and 7.4.x (`dkms/src/7.2`, `dkms/src/7.3`, `dkms/src/7.4`); `dkms.conf` limits builds to those series (`BUILD_EXCLUSIVE_KERNEL="^7\.[234]\."`). It is built only for kernels whose headers are installed.
 - Reloads `hid_asus` and rebinds the keyboard's ASUS control interface right away, so no reboot is normally needed (reboot if the backlight still does not respond).
 
 ## Check
@@ -26,7 +26,7 @@ upower -i "$(upower -e | grep keyboard_dev)" | grep percentage   # over Bluetoot
 `sudo ./duo revert keyboard-hid-asus`, then reboot. The `dkms` package stays installed.
 
 ## Notes
-- Kernels: 7.2.x and 7.3.x. `dkms/src/7.3` is the 7.3.0 `hid-asus` plus the Duo changes (7.3 itself added the MyASUS `0x86` and S-key `0x5f` codes, not the Duo IDs). 7.4 and later need a new source copy until the support is upstream.
+- Kernels: 7.2.x, 7.3.x and 7.4.x. `dkms/src/7.3` is the 7.3.0 `hid-asus` plus the Duo changes (7.3 itself added the MyASUS `0x86` and S-key `0x5f` codes, not the Duo IDs). `dkms/src/7.4` is the 7.4.0 `hid-asus` and `hid-ids.h` plus the same changes; in `asus_kbd_set_report()` the report-length clamp sits before 7.4's new runtime-PM wake. 7.5 and later need a new source copy until the support is upstream.
 - Upstream: no Duo IDs in mainline `hid-asus`; submission is still to be done.
 - Over Bluetooth the keyboard must be paired first; after that the backlight and keys work detached too.
 - The Copilot, MyASUS, F13 and display-switch keys have no action assigned.
