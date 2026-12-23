@@ -175,7 +175,7 @@ Run `sudo ./duo apply` from your desktop user's shell: `desktop-kde-duo` builds 
 | `display-psr-et-off` | Panel Replay Early Transport off (debugfs bit at boot) | all |
 | `display-dsc-10bit` | Forces DSC on both panels for 10 bpc (debugfs at boot) | all |
 | `display-edp2-tcss` | DKMS `xe` that requests Type-C subsystem power for the bottom panel (xe #9196), built from the running kernel's own sources (a pacman hook fetches them) | 7.x |
-| `keyboard-hid-asus` | DKMS `hid-asus`: Duo IDs, 16-byte feature reports, hotkey descriptor fix, Fn-lock, mic-mute LED, battery report kept out of the hotkeys | 7.2.x, 7.3.x |
+| `keyboard-hid-asus` | DKMS `hid-asus`: Duo IDs, 16-byte feature reports, hotkey descriptor fix, Fn-lock, mic-mute LED, battery report kept out of the hotkeys | 7.2.x, 7.3.x, 7.4.x |
 | `touchpad-palm` | libinput quirk: the keyboard's touchpad as a touchpad+keyboard combo (palm rejection, disable-while-typing) | all |
 | `touchpad-motion` | libinput plugin: jump detection on the Bluetooth touchpad's scan time; hwdb: 31 units/mm on both axes | all |
 | `touchpad-accel` | Optional. Library preloaded into KWin that gives the keyboard touchpad Apple's trackpad acceleration (`/etc/zenbook-duo/touchpad-accel.conf` switches back to libinput's) | KDE Plasma 6.8 |
@@ -269,7 +269,7 @@ hardware-scan/          ACPI tables (DSDT/SSDT .dat + .dsl) and the DTT data vau
 |---|---|---|---|
 | `audio-ghost-rt722` | DKMS, rebuilt on every kernel update | n/a (fixed upstream) | n/a |
 | `audio-cs35l56-ot25` | DKMS on 7.2.11 only (fix queued for 7.2.12) | n/a (fixed upstream) | n/a |
-| `keyboard-hid-asus` | DKMS (7.2 source) | DKMS (7.3 source) | needs a new source until upstream |
+| `keyboard-hid-asus` | DKMS (7.2 source) | DKMS (7.3 source) | DKMS (7.4 source); 7.5+ needs a new source until upstream |
 | `display-edp2-tcss` | DKMS (kernel's own source + patch) | DKMS | DKMS, as long as the patch applies |
 | `wifi-roam-deauth` | DKMS (kernel's own source + patch) | DKMS | DKMS, as long as the patch applies |
 | everything else | ✅ | ✅ | ✅ |

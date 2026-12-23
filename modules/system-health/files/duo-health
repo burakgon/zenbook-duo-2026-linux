@@ -16,11 +16,11 @@ kernels() {
 		ver="$(basename "$(dirname "$k")")"
 		[[ $ver =~ ^7\.([3-9]|[1-9][0-9])\. || $ver =~ ^([89]|[1-9][0-9])\. ]] || all73=0
 		if applied keyboard-hid-asus; then
-			if [[ $ver =~ ^7\.[23]\. ]]; then
+			if [[ $ver =~ ^7\.[234]\. ]]; then
 				dkms status -m zenbook-duo-hid-asus -k "$ver" 2>/dev/null | grep -q installed ||
 					say "$ver: keyboard fix (hid-asus) did not build; see: dkms status, sudo ./duo apply keyboard-hid-asus"
 			else
-				say "$ver: no keyboard fix for this kernel series (sources for 7.2/7.3 only): backlight and some Fn keys fall back to stock hid-asus"
+				say "$ver: no keyboard fix for this kernel series (sources for 7.2/7.3/7.4 only): backlight and some Fn keys fall back to stock hid-asus"
 			fi
 		fi
 		if applied audio-ghost-rt722 && [[ $ver =~ ^7\.2\. ]]; then
