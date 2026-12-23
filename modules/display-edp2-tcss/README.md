@@ -32,6 +32,7 @@ journalctl -k -b | grep -E 'PHY B|DDI BUF B|TCSS'      # should be empty
 
 ## Notes
 - 7.3 does not have the fix (v2 is still waiting for review); the patches apply to 7.3.0 unchanged (DKMS 1.4).
+- 7.4 does not have it either. 7.4 adds `#include <linux/string_choices.h>` to `intel_cx0_phy.c`, which broke the include hunk of the module-parameter patch; DKMS 1.5 puts that include next to the parameter, so the three patches apply to 7.3.9 and 7.4.0 alike.
 - v2 (DKMS 1.3) verified on 2026-10-15 (7.2.9-2-cachyos, BIOS 310):
   - Power-on with the keyboard docked, then lifting it.
   - The bottom panel turned off and on from KScreen twice.

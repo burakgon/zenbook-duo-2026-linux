@@ -6,26 +6,23 @@ Subject: [PATCH 3/3] zenbook-duo-2026-linux: module parameter for the TCSS
 
 xe.zenbook_duo_edp2_tcss=0 turns the change off for a boot, and its sysfs
 file tells desktop-kde-duo that the patched driver is running.
+
+The moduleparam.h include sits next to the parameter rather than at
+the top of the file, so the patch does not depend on the include list,
+which changes between kernel series (7.4 adds linux/string_choices.h).
 ---
- drivers/gpu/drm/i915/display/intel_cx0_phy.c | 9 ++++++++-
- 1 file changed, 8 insertions(+), 1 deletion(-)
+ drivers/gpu/drm/i915/display/intel_cx0_phy.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/i915/display/intel_cx0_phy.c b/drivers/gpu/drm/i915/display/intel_cx0_phy.c
-index a0f43f5..73ecd1c 100644
 --- a/drivers/gpu/drm/i915/display/intel_cx0_phy.c
 +++ b/drivers/gpu/drm/i915/display/intel_cx0_phy.c
-@@ -5,6 +5,7 @@
- 
- #include <linux/log2.h>
- #include <linux/math64.h>
-+#include <linux/moduleparam.h>
- 
- #include <drm/drm_print.h>
- 
-@@ -59,11 +60,17 @@ bool intel_encoder_is_c10phy(struct intel_encoder *encoder)
+@@ -59,11 +59,19 @@ bool intel_encoder_is_c10phy(struct intel_encoder *encoder)
   * port at boot, the PHY then never acknowledges its refclk and PLL
   * requests.
   */
++#include <linux/moduleparam.h>
++
 +static bool zenbook_duo_edp2_tcss = true;
 +module_param(zenbook_duo_edp2_tcss, bool, 0444);
 +MODULE_PARM_DESC(zenbook_duo_edp2_tcss,
@@ -43,4 +40,3 @@ index a0f43f5..73ecd1c 100644
  }
 -- 
 2.56.0
-
