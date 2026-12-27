@@ -1,10 +1,11 @@
 # shellcheck shell=bash
-# hid-asus with: Duo IDs bound to the generic HID group only (touchpad stays on
-# hid-multitouch), feature reports clamped to the device's report length (stock
-# hid-asus sends 64 bytes, the 16 byte report 0x5a then times out with -110), the
-# 0x5a hotkey descriptor turned into an array, the missing Duo key codes, and the
-# keyboard's battery report (5a 3d) kept out of the hotkeys.
-duo_dkms_install "$MOD_DIR/dkms" zenbook-duo-hid-asus 1.6
+# hid-asus for the detachable keyboard: IDs (the touchpad stays on hid-multitouch),
+# feature reports no longer than the device declares (stock sends 64 bytes, this keyboard
+# takes 16 and times out), hotkey descriptor, key codes, profile key. For 7.4 this is the
+# upstream driver queued for 7.5. On top of it, on every kernel: the handshake again after
+# the touchpad set-up and a resume, Fn-lock off, the mic-mute LED, and the keyboard's
+# battery report (5a 3d) kept out of the hotkeys.
+duo_dkms_install "$MOD_DIR/dkms" zenbook-duo-hid-asus 1.8
 
 # switch the running kernel over: reload hid-asus, rebind the ASUS control interface
 if modinfo -n hid_asus 2>/dev/null | grep -q updates/dkms; then
