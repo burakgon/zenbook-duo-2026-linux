@@ -172,7 +172,7 @@ Run `sudo ./duo apply` from your desktop user's shell: `desktop-kde-duo` builds 
 </details>
 
 <details>
-<summary><b>📦 The 25 modules</b></summary>
+<summary><b>📦 The 26 modules</b></summary>
 
 | Module | What it changes | Kernels |
 |---|---|---|
@@ -198,6 +198,7 @@ Run `sudo ./duo apply` from your desktop user's shell: `desktop-kde-duo` builds 
 | `wifi-roam-deauth` | DKMS `mac80211` that deauthenticates from the AP it leaves when roaming with PMF, built from the running kernel's own sources (a pacman hook fetches them) | 7.x |
 | `desktop-power-widget` | KDE panel widget: live power draw (RAPL psys, also on AC), charging rate, USB-C charger contract (udev helper), breakdown, temperatures, fans, power mode | KDE Plasma |
 | `system-health` | pacman hook after kernel and display firmware updates + one check per login; notifies only when a fix is not active or no longer needed | all |
+| `system-vmd-boot` | Driver for Intel VMD in the boot image: a BIOS update that turns VMD back on does not leave Linux without its disk | all, while VMD is off |
 | **Older kernels only** | | |
 | `display-edp2-tcss` | DKMS `xe` that requests Type-C subsystem power for the bottom panel (xe #9196), built from the running kernel's own sources (a pacman hook fetches them) | 7.0 to 7.3.7 |
 | `audio-ghost-rt722` | DKMS `soundwire-intel` with the upstream ghost-RT722 quirk (ca02ffd4975c) | 7.2.x |
@@ -316,6 +317,17 @@ No. On current kernels two modules use DKMS, `keyboard-hid-asus` and `wifi-roam-
 <summary><b>Why does the laptop draw ~3 W more with the keyboard docked?</b></summary>
 
 The keyboard charges its own battery from the laptop through the pogo pins until it is full. The keyboard backlight costs less than 0.1 W. The same happens on Windows.
+</details>
+
+<details>
+<summary><b>Can I update the BIOS?</b></summary>
+
+BIOS 310 is the version tested here; ASUS offers 311 (security fixes). The ACPI tables, the panel configuration and the setup menus stored in both are identical, so the modules see the same hardware. Two things before you start:
+
+- ASUS does not allow going back to an older version.
+- An update can reset the BIOS settings. VMD is on by default (`system-vmd-boot` keeps Linux bootable then), and Secure Boot may come back on. If your boot loader is not signed (Limine is not), turn it off again: *Security → Secure Boot → Secure Boot Control*.
+
+To update without Windows, unpack the file for the *ASUS EZ Flash Utility* from ASUS's support page onto a FAT32 USB stick, run `systemctl reboot --firmware-setup`, press F7 and open *Advanced → ASUS Firmware Update*. Keep the charger connected.
 </details>
 
 <details>

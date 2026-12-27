@@ -300,7 +300,11 @@ Tested docked over USB: all five interfaces bound as intended, backlight 0–3, 
 
 So a compile job in the user session is harmless (the user and system slices share the CPU fairly); a busy system service is not, because all services compete inside `system.slice` and an idle task there has weight 3.
 
-**BIOS.** All measurements are with BIOS 310. ASUS offers 311 (EZ Flash file of 2026-08-05); its notes list 23 security fixes and nothing else. Not installed here yet.
+**BIOS.** All measurements are with BIOS 310. ASUS offers 311 (EZ Flash file of 2026-08-05); its notes list 23 security fixes and nothing else, and ASUS does not allow going back. Not installed here yet. Both images unpacked and compared:
+
+- Identical: the 55 ACPI tables stored in the image, among them the DSDT and every SSDT this laptop runs with; the panel configuration (VBT); the embedded controller firmware; the setup menus and their defaults. The tables the BIOS builds at boot (DMAR, NHLT, SDEV, …) are not in the image and were not compared.
+- Changed: Secure Boot, TPM, crypto, variable storage and capsule code, the management engine (21.0.2.1482 → 21.0.6.1538), and the CPU microcode (0x119 → 0x11c; Linux loads the newer 0x11d from `intel-ucode` on both).
+- Defaults that matter when an update resets the settings: *Enable VMD controller* is **on**. Other UX8407AA owners run with it on (disk at `10000:e1:00.0`); here it is off, and mkinitcpio had therefore left the `vmd` driver out of all three boot images. `system-vmd-boot` adds it. *Secure Boot Control* is off in the standard defaults and on in the manufacturing defaults.
 
 **VRR and HDR.** No DSB poll error in any of the 30 boots in the journal (VRR "Never" on eDP-1). xe #8976, #9253 and #9296 are still open, so VRR stays off. HDR can be turned on in Plasma now; xe #9692 (Panel Replay with PQ HDR: frozen picture or new frames at 30 Hz) is open.
 
