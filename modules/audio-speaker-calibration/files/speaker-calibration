@@ -1,0 +1,74 @@
+#!/bin/bash
+# speaker-calibration (zenbook-duo-2026-linux, module audio-speaker-calibration)
+#
+# The values measured for this laptop's two speaker amplifiers (CS35L56) are in one EFI
+# variable, which the update from BIOS 310 to 311 deleted. This keeps a copy on the disk and
+# puts the values back when they are gone. It runs each time the sound card starts.
+#
+# The variable as a file: attributes, size and number of slots (4 bytes each), then 8 slots
+# of 20 bytes, one per amplifier: chip number, time, temperature, status, resistance.
+# $data holds it as hexadecimal digits.
+set -uo pipefail
+
+var=/sys/firmware/efi/efivars/CirrusSmartAmpCalibrationData-02f9af02-7734-4233-b43d-93fe5aa35db3
+copy=/var/lib/zenbook-duo/speaker-calibration.efivar
+mixer=/var/lib/alsa/asound.state
+card=hw:sofsoundwire
+
+hex_of() { od -An -v -tx1 "$1" 2>/dev/null | tr -d ' \n'; }
+# shellcheck disable=SC2001,SC2059 # the data is the format
+bytes() { printf "$(sed 's/../\\x&/g' <<<"$data")"; }
+save_copy() { (umask 077 && bytes >"$copy"); }
+
+# Are there values behind the header? A BIOS may also keep the variable with empty slots.
+filled() { [[ ${data:24} == *[1-9a-f]* ]]; }
+
+# alsactl saves the values in use at every shutdown ("AMPn CAL_DATA_RB"). Without a
+# calibration it fails before it writes, so the file keeps the last ones.
+from_mixer_state() {
+	data="$(sed -n "/name 'AMP[12] CAL_DATA_RB'/{n;s/.*value '*\([0-9a-f]\{40\}\)'*$/\1/p}" "$mixer" 2>/dev/null | tr -d '\n')"
+	((${#data} == 80)) || return 1
+	printf -v data '%-344s' "07000000a800000008000000$data"
+	data="${data// /0}"
+}
+
+# Give the values to the running driver. It takes them only for the chips they were measured
+# on, so this is also the test before the BIOS is written.
+to_driver() {
+	local amp slot
+	for amp in 1 2; do
+		amixer -D $card cget name="AMP$amp CAL_DATA_RB" 2>/dev/null | grep -q 'values=0x' && continue
+		for slot in $((amp - 1)) $((2 - amp)); do
+			amixer -q -D $card cset name="AMP$amp CAL_DATA" \
+				"$(sed 's/../,0x&/g; s/^,//' <<<"${data:24+40*slot:40}")" 2>/dev/null && continue 2
+		done
+		return 1
+	done
+}
+
+data="$(hex_of "$var")"
+if filled; then
+	[[ $data == "$(hex_of "$copy")" ]] && exit 0
+	save_copy || exit 1
+	echo "saved a copy of the speaker calibration to $copy"
+	exit 0
+fi
+
+data="$(hex_of "$copy")"
+if ! filled && ! { from_mixer_state && filled; }; then
+	echo "no speaker calibration in the BIOS and no copy of it: the speakers use default values"
+	exit 0
+fi
+if ! to_driver; then
+	echo "the amplifiers did not take the saved speaker calibration: not written to the BIOS" >&2
+	exit 1
+fi
+chattr -i "$var" 2>/dev/null # Linux write-protects a variable that is still there
+# an EFI variable has to be written in one piece
+bytes | dd iflag=fullblock bs=1k status=none of="$var"
+if [[ $(hex_of "$var") != "$data" ]]; then
+	echo "could not write the speaker calibration to the BIOS" >&2
+	exit 1
+fi
+save_copy
+echo "the speaker calibration was missing from the BIOS; it is back and in use"

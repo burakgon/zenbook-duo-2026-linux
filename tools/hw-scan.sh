@@ -264,7 +264,13 @@ health_summary() {
 	else
 		fail "No SOF SoundWire sound card"
 	fi
-	grep -q "cs35l56.*Calibration applied" <<<"$k" && pass "CS35L56 amp tuning + calibration loaded" || warn "CS35L56 calibration not confirmed"
+	# the speakers' measured values are in an EFI variable, which a BIOS update can delete
+	if grep -q "cs35l56.*Calibration applied" <<<"$k" ||
+		amixer -D hw:sofsoundwire cget name='AMP1 CAL_DATA_RB' 2>/dev/null | grep -q 'values=0x'; then
+		pass "CS35L56 amp tuning + calibration loaded"
+	else
+		warn "Speaker calibration not loaded (a BIOS update can delete it; apply audio-speaker-calibration)"
+	fi
 
 	# Display
 	t="$(grep -c 'DSB 0 poll error' <<<"$k")"

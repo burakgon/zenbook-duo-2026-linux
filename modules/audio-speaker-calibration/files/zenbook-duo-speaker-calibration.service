@@ -1,0 +1,13 @@
+[Unit]
+Description=Zenbook Duo: keep the speaker calibration across BIOS updates
+# alsactl sets the volumes first, which waits until the amplifiers run their firmware
+After=alsa-restore.service alsa-state.service
+ConditionPathIsDirectory=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/zenbook-duo/speaker-calibration
+
+[Install]
+WantedBy=sound.target

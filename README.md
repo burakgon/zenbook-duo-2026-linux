@@ -101,12 +101,13 @@ Most fixes also work on other distributions and desktops; see [compatibility](#k
 <details>
 <summary><b>🔬 What exactly was wrong, and how each fix works</b></summary>
 
-Measured on a UX8407AA with BIOS 310 and `linux-cachyos`, on kernels 7.2.9 to 7.4.0 and KDE Plasma 6.7 and 6.8.
+Measured on a UX8407AA with BIOS 310 and 311 and `linux-cachyos`, on kernels 7.2.9 to 7.4.0 and KDE Plasma 6.7 and 6.8.
 
 | Hardware | Out of the box | With this repo | Module |
 |---|---|---|---|
 | **Top touchscreen + pen** (Raydium `RAYD0001`) | Dead. `raydium_i2c_ts` grabs a HID-over-I2C device it can't drive, and can Oops in `raydium_i2c_irq`. | Touch, multitouch and pen work through `i2c-hid`, under the finger (the digitizer sits 180° from its upside-down panel). | `touchscreen-hid` |
 | **Speakers, headphones, mics** (CS42L43 + 2× CS35L56) | On 7.2.x: no sound card, only "Dummy Output". The BIOS declares an RT722 that isn't fitted, and `sof_sdw` fails with `-12`. 7.2.11 breaks it a second way: it backported only half of an upstream pair, and the card waits for a CS35L56 DAI (`cs35l56-ot25`) that the driver never registers. | Sound card registers; speakers use ASUS's calibrated amp tuning, HiFi profile, jack detection. (7.3 and later have both fixes and don't need the modules.) | `audio-ghost-rt722`, `audio-cs35l56-ot25` |
+| **Speaker calibration** (EFI variable) | The update from BIOS 310 to 311 deletes the values measured for this laptop's speakers. The amplifiers fall back to default values, and `alsactl` can no longer save the mixer settings. | A copy is kept on the disk and written back, once the amplifiers have accepted it. | `audio-speaker-calibration` |
 | **Accelerometer, ambient light, hinge sensor** (Intel ISH) | No sensors at all. The ISH rejects the generic firmware, so there is no auto-rotation and no auto-brightness. | All three sensors run on ASUS's signed ISH image, downloaded from ASUS and checksum-verified. | `sensors-ish-firmware` |
 | **Rotation** | Screens upside down (the top panel is mounted 180° rotated). KWin turns both panels the same way, touch stops working after any rotation, and a brief tilt flips the screen. | Correct orientation; both panels rotate together, laid out around the hinge (laptop, tent, book). Touch and pen follow every change. Rotation waits for a 1 s stable reading. | `sensors-accel-mount`, `desktop-kde-duo` |
 | **Keyboard on the bottom screen** | The bottom panel stays on under the keyboard and keeps drawing power. | The bottom panel turns off when the keyboard docks, and back on when you lift it. | `desktop-kde-duo` |
@@ -172,7 +173,7 @@ Run `sudo ./duo apply` from your desktop user's shell: `desktop-kde-duo` builds 
 </details>
 
 <details>
-<summary><b>📦 The 26 modules</b></summary>
+<summary><b>📦 The 27 modules</b></summary>
 
 | Module | What it changes | Kernels |
 |---|---|---|
@@ -198,6 +199,7 @@ Run `sudo ./duo apply` from your desktop user's shell: `desktop-kde-duo` builds 
 | `wifi-roam-deauth` | DKMS `mac80211` that deauthenticates from the AP it leaves when roaming with PMF, built from the running kernel's own sources (a pacman hook fetches them) | 7.x |
 | `desktop-power-widget` | KDE panel widget: live power draw (RAPL psys, also on AC), charging rate, USB-C charger contract (udev helper), breakdown, temperatures, fans, power mode | KDE Plasma |
 | `system-health` | pacman hook after kernel and display firmware updates + one check per login; notifies only when a fix is not active or no longer needed | all |
+| `audio-speaker-calibration` | Copy of the EFI variable with the speakers' measured values; a service writes it back when a BIOS update has deleted it | all |
 | `system-vmd-boot` | Driver for Intel VMD in the boot image: a BIOS update that turns VMD back on does not leave Linux without its disk | all, while VMD is off |
 | **Older kernels only** | | |
 | `display-edp2-tcss` | DKMS `xe` that requests Type-C subsystem power for the bottom panel (xe #9196), built from the running kernel's own sources (a pacman hook fetches them) | 7.0 to 7.3.7 |
@@ -272,6 +274,7 @@ hardware-scan/          ACPI tables (DSDT/SSDT .dat + .dsl) and the DTT data vau
 | `raydium_i2c_ts` leaves HID-over-I2C devices to `i2c-hid` | [`kernel/patches/0001`](kernel/patches/), to be submitted |
 | Panel Replay Early Transport ghost cursor | to be re-tested on 7.4, then reported to drm/xe |
 | mac80211: deauthenticate from the old AP when roaming with MFP | [sent to linux-wireless](https://lore.kernel.org/all/20261015-mac80211-roam-mfp-deauth-v1-1-9ccc69b434fd@gmail.com/) on 2026-10-15, confirmed by another user on ath12k on 2026-11-28, no maintainer reply yet; carried as DKMS in `wifi-roam-deauth` |
+| CS35L56 driver: without a speaker calibration `alsactl store` fails and saves no mixer settings | to be reported to ASoC |
 | Idle priority for `bluetoothd` in the CachyOS ananicy rules | to be reported to CachyOS |
 | Keyboard touchpad palm rejection (libinput quirk) | to be submitted to libinput |
 | Touchpad jump detection on `MSC_TIMESTAMP` (Bluetooth touchpads) | to be reported to libinput |
@@ -297,7 +300,7 @@ hardware-scan/          ACPI tables (DSDT/SSDT .dat + .dsl) and the DTT data vau
 
 `./duo status` after a kernel update tells you whether every fix is still active. The keyboard and Wi-Fi roaming fixes do not cover the LTS kernel (6.18): keep it as a fallback only.
 
-Arch and Arch-based distributions (tested on CachyOS) get everything. On Debian, Ubuntu or Fedora, the config-only modules apply as they are (`touchscreen-hid`, `sensors-*`, `display-dpcd-backlight`, `display-psr-et-off`, `display-dsc-10bit`, `power-runtime-pm`, `power-tpm-rng`, `power-kbd-lid-wake`, `wifi-powersave-ac`, `power-profile-sync`, `touchpad-palm`, `touchpad-motion`). The modules that install packages call `pacman`, `display-dmc-firmware` rebuilds the initramfs with `mkinitcpio`, and the cmdline helper supports Limine and GRUB.
+Arch and Arch-based distributions (tested on CachyOS) get everything. On Debian, Ubuntu or Fedora, the config-only modules apply as they are (`touchscreen-hid`, `sensors-*`, `display-dpcd-backlight`, `display-psr-et-off`, `display-dsc-10bit`, `power-runtime-pm`, `power-tpm-rng`, `power-kbd-lid-wake`, `wifi-powersave-ac`, `power-profile-sync`, `touchpad-palm`, `touchpad-motion`, `audio-speaker-calibration`). The modules that install packages call `pacman`, `display-dmc-firmware` rebuilds the initramfs with `mkinitcpio`, and the cmdline helper supports Limine and GRUB.
 
 ## FAQ
 
@@ -322,10 +325,11 @@ The keyboard charges its own battery from the laptop through the pogo pins until
 <details>
 <summary><b>Can I update the BIOS?</b></summary>
 
-BIOS 310 is the version tested here; ASUS offers 311 (security fixes). The ACPI tables, the panel configuration and the setup menus stored in both are identical, so the modules see the same hardware. Two things before you start:
+Yes. 311 (security fixes) is installed here since 2026-12-28, and every module works as it did with 310. Three things before you start:
 
 - ASUS does not allow going back to an older version.
-- An update can reset the BIOS settings. VMD is on by default (`system-vmd-boot` keeps Linux bootable then), and Secure Boot may come back on. If your boot loader is not signed (Limine is not), turn it off again: *Security → Secure Boot → Secure Boot Control*.
+- The update to 311 deleted the calibration of the speakers. Apply `audio-speaker-calibration` first: it puts the values back at the next boot. If you have already updated, it can usually still recover them.
+- An update can reset the BIOS settings (the one to 311 kept them). VMD is on by default (`system-vmd-boot` keeps Linux bootable then), and Secure Boot may come back on. If your boot loader is not signed (Limine is not), turn it off again: *Security → Secure Boot → Secure Boot Control*.
 
 To update without Windows, unpack the file for the *ASUS EZ Flash Utility* from ASUS's support page onto a FAT32 USB stick, run `systemctl reboot --firmware-setup`, press F7 and open *Advanced → ASUS Firmware Update*. Keep the charger connected.
 </details>
