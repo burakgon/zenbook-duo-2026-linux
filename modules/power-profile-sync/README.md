@@ -26,4 +26,5 @@ powerprofilesctl get; grep . /sys/class/platform-profile/*/profile
 
 ## Notes
 - Works on all kernels. Requires power-profiles-daemon.
+- Kernel 7.5 will let the shared `platform_profile` reach the quiet mode (`995c3787255d`, in linux-next). Then only the GPU part of this module is missing from the stock setup.
 - Use it together with `power-dtt`: thermald applies the Whisper limits (PL1 20-30 W, PL2 35 W) once the firmware is in quiet mode.

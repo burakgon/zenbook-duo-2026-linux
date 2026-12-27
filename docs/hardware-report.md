@@ -1,6 +1,6 @@
 # ASUS Zenbook Duo 2026 (UX8407AA) on Linux — hardware report
 
-Initial scan: 2026-10-04 on `7.3.0-rc5-1-cachyos-rc`. Boot logs from `7.2.9-1-cachyos` (three boots) were also analysed. Later measurements (2026-10-04/05) were taken on 7.2.9.
+Initial scan: 2026-10-04 on `7.3.0-rc5-1-cachyos-rc`. Boot logs from `7.2.9-1-cachyos` (three boots) were also analysed. Later measurements (2026-10-04/05) were taken on 7.2.9. The review for kernel 7.4 (2026-12-27) is in [section 3.10](#310-kernel-74-and-linux-firmware-20261224-2026-12-27); it says which of the fixes below are still needed.
 
 Raw data (ACPI tables, the DTT data vault, a thermald dump) lives in `hardware-scan/`. To regenerate it: `./duo scan --acpi`.
 
@@ -47,7 +47,7 @@ More generally, there are 279 display commits between 7.2 and 7.3-rc5, and sever
 
 - `[CRTC:153:pipe A] DSB 0 poll error` appears continuously on 7.3-rc5 as well (about 4–5 per minute, only while the screen is on).
 - **Root cause**, confirmed upstream (xe #8564, #9253, #9296, #9385, #9258): the "VRR DC balance" feature introduced in v7.0, active when VRR is enabled on the top panel. KDE's VRR policy for eDP-1 was "Always" (the only possible DSB poll point is `intel_vrr_check_push_sent()`).
-- **Fix**: `c034e8a46e4c drm/i915/vrr: Disable DC balance by default` was merged into mainline on 2026-10-03 (7.3-rc6) with `Cc: stable # v7.0+`. It was not yet in the 7.2.y queue at the time of writing. Saved as `kernel/patches/0002-…`; applies cleanly to 7.2.9 and 7.3-rc5.
+- **Fix**: `c034e8a46e4c drm/i915/vrr: Disable DC balance by default` was merged into mainline on 2026-10-03 (7.3-rc6) with `Cc: stable # v7.0+`. 7.4 has it.
 - **Workaround**: the KDE VRR policy was first set to "Automatic" on both panels (VRR only for fullscreen games/video, which also avoids low-refresh flicker on OLED), and then to "Never", because Panther Lake eDP VRR is currently broken upstream (xe #8976 stuck at vmin, #9253/#9296 DSB errors/stutter, #9385). With "Never", zero DSB errors were logged over a full boot. Alternatively, `xe.enable_dsb=0`.
 
 #### 3.1.2 Panel Replay and the ghost cursor (`display-psr-et-off`)
@@ -78,15 +78,18 @@ More generally, there are 279 display commits between 7.2 and 7.3-rc5, and sever
 #### 3.1.5 HDR
 
 - KWin reports "HDR: incapable". Panel and kernel are ready: the EDID contains ST2084 (PQ), BT.2020 and 1060 nits; the connector exposes HDR_OUTPUT_METADATA, Colorspace and max bpc properties.
-- However, the panel provides its HDR static metadata in a CTA-861 block embedded inside DisplayID 2.0. libdisplay-info 0.3.0 does not parse this block (support arrived in 0.4.0 via 7324cca/73ec53d, 2026-07-23). Arch still ships 0.3.0; a "New version: 0.4.0" entry is open in the packaging repository. Once the package is updated, the HDR option should appear on its own. No patched package or EDID override is used in the meantime.
+- However, the panel provides its HDR static metadata in a CTA-861 block embedded inside DisplayID 2.0. libdisplay-info 0.3.0 does not parse this block (support arrived in 0.4.0 via 7324cca/73ec53d, 2026-07-23).
+- With libdisplay-info 0.4.0 (in Arch since the December updates) KWin reports "HDR: disabled" for both panels, so it can be turned on. Not tested yet; see section 3.10 for the open kernel bug.
 
 #### 3.1.6 Other display notes
 
-- `asus_screenpad` backlight value is 130816/255: the DSDT returns `brightness | 0xFF00 | 0x10000` for `0x00050032`, and asus-wmi does not mask it on init. An upstream fix (Denis Benato) is in pdx86, expected in 7.4. On the Duo this device is meaningless anyway: the bottom panel's brightness is `card0-eDP-2-backlight`.
+- `asus_screenpad` backlight value is 130816/255: the DSDT returns `brightness | 0xFF00 | 0x10000` for `0x00050032`, and asus-wmi does not mask it on init. Fixed upstream (Denis Benato): on 7.4 it reads 255/255. On the Duo this device is meaningless anyway: the bottom panel's brightness is `card0-eDP-2-backlight`.
 - ALPM / LOBF: aux-less ALPM is enabled; LOBF is off (not needed with Panel Replay).
-- Known open bugs for this model: xe #7764 (booting with the keyboard docked → eDP-2 flip_done timeout, LOBF), #9196 (re-enabling eDP-2 can lock up PHY B, "PHY B failed to request refclk"; recovers only after a full power cut), #8392. Any Duo display manager must therefore handle eDP-2 carefully.
+- Bugs reported for this model: xe #7764 (booting with the keyboard docked → eDP-2 flip_done timeout, LOBF) and #9196 (re-enabling eDP-2 can lock up PHY B, "PHY B failed to request refclk"; recovers only after a full power cut), both fixed (section 3.1.7); #8392 (flip_done timeout on pipe B blanks the bottom panel), still open.
 
 #### 3.1.7 Bottom panel (eDP-2) lost after a docked boot
+
+**Fixed upstream in 7.3.8, 7.4 and 6.18.67** by `b8c29d1e64a` drm/i915/ptl+: Fix TypeC detection for eDP on port B (Imre Deak, 2026-10-29). On these laptops port B is wired to a Type-C PHY; the driver did not detect it for an eDP panel, so it neither requested TCSS power nor used the TC code paths. With the fix the panel's AUX channel is called `AUX B/DDI B/PHY TC1` instead of `… PHY B` (`/sys/class/drm/card*-eDP-2/ddc/name`). Another UX8407AA owner confirmed it in xe #7764 (docked boot, undock, dock; 7.3.8, 2026-12-12). `display-edp2-tcss` is only for older kernels now. The analysis below is from before the fix.
 
 Reproduced here on 2026-10-06 (7.2.9): two warm reboots with the keyboard docked; the first undock after each enabled eDP-2. The first gave `PHY B failed to request refclk`, `Failed to bring PHY B to idle`, `Port B PLL not locked`, `Timeout waiting for DDI BUF B to get active`, then a hard hang 11 s later (no further journal lines); the second hung before anything reached the journal. Two other UX8407AA projects investigated xe #7764 / #9196 in depth:
 - [zenbook-duo-omarchy](https://github.com/scrambletools/zenbook-duo-omarchy) (`reference/xe-bug-report/report.md`, 7.1.9): powering on with the keyboard docked fails the first eDP-2 enable in 9 of 9 boots with `PHY B failed to request refclk`, `Failed to bring PHY B to idle`, then `[CRTC pipe B] flip_done timed out`; every later commit touching pipe B stalls 10 s and shutdown takes about a minute. The state survives warm reboots; only a full power reset (charger out, hold power 15 s) clears it. A second trigger is an eDP-2 modeset interrupted by shutdown.
@@ -121,7 +124,7 @@ duo-rotate (`modules/desktop-kde-duo/src/duo-rotate.cpp`) is a Qt/libkscreen use
 
 - while the keyboard is docked over USB (0b05:1cd7), the laptop layout is fixed and the bottom panel is turned off; when undocked, the iio-sensor-proxy orientation is applied once it has been stable for ≥1 s;
 - top = sensor orientation (inverted/none/left/right), bottom = top + 180°; panels are stacked vertically or side by side according to the hinge;
-- touch and pen mapping (RAYD0001→eDP-1, RAYD0002→eDP-2) is checked at start, whenever KWin adds an input device (e.g. when i2c-hid re-probes the touchscreens on resume) and after every resume, and written only when wrong; KWin keeps it in `kcminputrc`. The top digitizer's 180° comes from the udev calibration (3.2.2). Until 2026-10-11 duo-rotate also rewrote KWin's per-device orientation 8 after every output change (3.2.4);
+- touch and pen mapping (RAYD0001→eDP-1, RAYD0002→eDP-2) is checked at start, whenever KWin adds a screen or an input device (e.g. when i2c-hid re-probes the touchscreens on resume) and after every resume, and written only when wrong; KWin keeps it in `kcminputrc`. Writing it while the panel is off makes KWin save an empty mapping: that happened on 2026-11-30, 2 s after a resume, when KWin had no screens yet. After the next login KWin then guesses between the two identical panels until the mapping is written again. Until 2026-12-27 a lifted keyboard triggered that only if it connected over Bluetooth; now the panel turning on does, and nothing is written for a panel that is off. The top digitizer's 180° comes from the udev calibration (3.2.2). Until 2026-10-11 duo-rotate also rewrote KWin's per-device orientation 8 after every output change (3.2.4);
 - KWin's own auto-rotation is disabled (policy Never);
 - book mode: KScreen's Left/Right are RandR's 90°/270° counter-clockwise, so with the top panel at Left the hinge (its scan-out top edge) is on the right of the image and the bottom panel goes to the right (fixed 2026-10-06, it had been placed on the wrong side);
 - it also runs on the Plasma login screen (user `plasmalogin`, `plasma-login-wayland.target`), which otherwise kept its own output config with the top panel upside down. That user manager has no `WAYLAND_DISPLAY` (its KWin serves the default `wayland-0`), iio-sensor-proxy's policy only lets active user sessions claim the accelerometer (a polkit rule adds `plasmalogin`), and it cannot read the kernel log, so `zenbook-duo-boot-dock.service` records the docked-at-power-on state in `/run/zenbook-duo/docked-at-boot` at boot.
@@ -139,10 +142,10 @@ Verified on hardware: laptop layout, upright (book) mode, touch, and the login s
 
 ### 3.3 Keyboard (`keyboard-hid-asus`)
 
-- 0b05:1cd7 binds to hid-generic. The ASUS control interface is interface 4 (usage page 0xff31/0x76, report 0x5a). The ID is not in the `hid-asus` table.
+- 0b05:1cd7 binds to hid-generic. The ASUS control interface is interface 4 (usage page 0xff31/0x76, report 0x5a). The ID is not in the `hid-asus` table up to 7.4 (queued for 7.5).
 - Verified via hidraw: the `ASUS Tech.Inc.` handshake is echoed back, and the capability query returns `…08 01 21 41`, i.e. **byte[6]=0x01 → backlight supported**. The command `5A BA C5 C4 LL` (LL = 0–3) is accepted.
 - The report 0x5a input is declared as Variable (`09 76 … 81 02`), so hid-asus cannot map the keys; the descriptor must be rewritten to Array (`19 00 2a ff 00 … 81 00`).
-- Upstream: the Pisati/Leivenzon/Jones series (0x1b2c/0x1b2d, 0x1bf2/0x1bf3, 0x1cd7/0x1cd8) was dropped because of a build failure. Rebecca Mara Müller's UX8407AA patch (2026-08-11) is pending. Both use BIT(15), which mainline now uses for something else.
+- Upstream: a new version of the Pisati/Leivenzon/Jones series (0x1b2c/0x1b2d, 0x1bf2/0x1bf3, 0x1cd7/0x1cd8) is in linux-next for 7.5, tested on a UX8407AA. Since 1.8 (2026-12-27) `keyboard-hid-asus` builds from it on 7.4 and later; section 3.10 lists what is added to it.
 - Fn key codes (report 0x5a, byte 1): 0x10/0x20 brightness, 0xc7 keyboard backlight, 0x7c microphone, 0x6a ScreenPad, 0x9c display switch, 0x86 MyASUS, 0x5f ScreenXpert. Fn-lock: `5A D0 4E 01/00`.
 - `keyboard-hid-asus` provides backlight, Fn keys, Fn-lock and the microphone LED over both USB and Bluetooth. (An earlier separate `keyboard-backlight` udev module was folded into it.) Copilot/MyASUS/F13/display-switch keys have no action assigned.
 - Bluetooth: the keyboard must be paired for it to work when detached; once paired, backlight and keys work over BT. See [`research-notes.md`](research-notes.md) for pairing steps.
@@ -221,7 +224,7 @@ The Intel DTT data vault in the BIOS (GDDV, 3131 bytes, LZMA) was decoded (`hard
 ### 3.7 Network (`wifi-powersave-ac`)
 
 - BE201: 6 GHz/320 MHz MLO, −57 dBm, Rx 3.46 Gbps (EHT-MCS 8, NSS 2), Tx 1.73 Gbps (NSS 1). 7.2.9 loads firmware c106 (7.3: c107; c108 is not supported by the kernel).
-- With power saving on, gateway latency averaged 16 ms / max 158 ms; with it off, 7 ms. `wifi-powersave-ac` disables Wi-Fi power saving on AC.
+- With power saving on, gateway latency averaged 16 ms / max 158 ms; with it off, 7 ms. `wifi-powersave-ac` disables Wi-Fi power saving on AC. Measured again on 7.4 with another router (2026-12-27, one ping every 0.4 s, two runs each): 6.1 and 6.8 ms with power saving, 4.9 and 3.1 ms without. The effect is smaller now, but still there.
 - After boot, 2 roams between mesh APs, then stable. Omarchy disables EHT on the BE201 for Dell (`disable_11be`); not needed here, Tx NSS1 to be monitored.
 - Occasional `missed beacons exceeds threshold` and MLO `association timed out` (possibly AP side).
 
@@ -240,6 +243,66 @@ The Intel DTT data vault in the BIOS (GDDV, 3131 bytes, LZMA) was decoded (`hard
   - The UCSI debugfs `response` grew from 128 to 192 bits; the charger helper of `desktop-power-widget` accepts both.
   - `system_wq` is deprecated (warning at the first use); `hid-asus` uses `system_percpu_wq`.
 - New: on the first 7.3.0 boot (stock xe, keyboard on Bluetooth) the display froze on the login screen for 44 minutes: `DMC wakelock ack timed out` while leaving DC states for an atomic commit, `Unexpected DBuf power power state (0x00000000, expected 0x0000000f)`, then `flip_done timed out` on pipes A and B and repeated wakelock timeouts. The same DMC firmware (v2.36) had no such error in any earlier boot, and the DMC wakelock code is unchanged between 7.2.11 and 7.3. Related 7.3 changes: `PIPEDMC_ERROR` and the GTT/ATS fault interrupts are now enabled on display version 30, and the DC state write check masks the CMTG status bits. Not reproduced in the following boots.
+
+### 3.10 Kernel 7.4 and linux-firmware 20261224 (2026-12-27)
+
+`linux-cachyos` 7.4.0-6, Plasma 6.8.4, libinput 1.33.1, linux-firmware 20261224. Every fix was checked again.
+
+**New problem: display firmware DMC v2.38 (`display-dmc-firmware`)**
+- linux-firmware 20261224 updated `i915/xe3lpd_dmc.bin` from v2.36 to v2.38. In the first boot with it, `Timed out waiting for PSR Idle for re-enable` was logged 73 times and `Timed out waiting PSR idle state` 6 times, all between second 5 and 21 of the boot (boot splash and login screen).
+- Every Panel Replay setting change then waits 2 s per try. `zenbook-duo-psr-et-off.service`, which makes one at boot, took 10 s instead of 0.05 s, so the login screen came 10 s later.
+- The journal has 29 boots with v2.36 (kernels 7.2.9 to 7.3.6) and none of these messages in any of them.
+- Same finding upstream: xe #10013 (ThinkPad X1 Carbon Gen 14). Errors in 5 of 6 boots with v2.38, none in 5 boots after going back to the previous linux-firmware on the same kernels; in `i915/` and `xe/` the two packages differ only in the DMC files. That laptop also hung at power-off.
+- Fix until linux-firmware ships a repaired version: v2.36 in `/usr/lib/firmware/updates/i915/`, also in the initramfs.
+
+**No longer needed on 7.4**
+
+| Module | Why |
+|---|---|
+| `display-edp2-tcss` | fixed upstream (section 3.1.7) |
+| `audio-ghost-rt722`, `audio-cs35l56-ot25` | fixed upstream in 7.3 |
+
+**Still needed on 7.4**
+
+| Module | Checked |
+|---|---|
+| `keyboard-hid-asus` | no Duo IDs in 7.4. Version 1.8 builds the driver queued for 7.5 |
+| `wifi-roam-deauth` | mac80211 in 7.4 still leaves the old AP without a deauthentication; the patch applies unchanged |
+| `sensors-ish-firmware` | linux-firmware 20261224 has no ASUS image |
+| `display-dpcd-backlight` | 7.4 adds a quirk table for DPCD backlights, the UX8407AA is not in it |
+| `display-dsc-10bit` | 7.4 prefers DSC over dithering for HDMI only |
+| `touchscreen-hid` | `raydium_i2c_ts` still claims `RAYD0001` |
+| `power-profile-sync` | `quiet` and `low-power` still don't meet in the shared platform profile; `995c3787255d` (for 7.5) solves that part |
+| `power-dtt` | thermald is still not part of a default install |
+| `power-runtime-pm` | PCI devices still start with runtime PM off unless their driver allows it |
+| `power-tpm-rng` | the fTPM is still offered as `tpm-rng-0` |
+| `power-kbd-lid-wake` | `usbhid` still turns on remote wakeup for every boot keyboard |
+| `wifi-powersave-ac` | power saving is still on by default; the gain is smaller than on 7.2.9 (section 3.7) |
+| `sensors-accel-mount`, `touchpad-palm`, `touchpad-motion` | no entry for this laptop or keyboard in systemd 263 and libinput 1.33.1; the libinput plugin loads |
+| `touchpad-accel` | KWin 6.8.4 has no custom curves; MR 6937 is planned for 6.9 |
+| `desktop-kde-duo` | KDE bug 525717 (one brightness device for two panels) is open; KWin still rotates all screens the same way |
+| `display-psr-et-off` | open: 7.4 has several Panel Replay fixes for cursor updates and the update area. Needs a look at the screen with the service stopped |
+
+**`keyboard-hid-asus` 1.8.** The linux-next driver (`fb66c26fe9ae`, `278233f63fc9`, `934f445a7a2f`, `9c7029661fe3`, `a2162a1521a0`, `62fc76876294`, `7e803b410c1b`) plus: the handshake again after the touchpad set-up and a resume, Fn-lock off, the mic-mute LED, the battery report filter. Two local changes:
+- Fn+F (`0x9d`) sends `KEY_BATTERY`, which Plasma binds to *Switch Power Profile*. Upstream cycles the kernel's shared platform profile; up to 7.4 that has no quiet mode, and power-profiles-daemon does not follow.
+- `CONFIG_ACPI_PLATFORM_PROFILE` (up to 7.4) and `CONFIG_PLATFORM_PROFILE` (its new name) are both accepted. With only the new name the profile key would do nothing on 7.4.
+
+Tested docked over USB: all five interfaces bound as intended, backlight 0–3, mic-mute LED, key map in debugfs, no kernel messages. Not tested yet: Bluetooth and suspend with this version.
+
+**Bluetooth input under load (`input-bluetooth-priority`).** CachyOS's ananicy rules put `bluetoothd` in `BG_CPUIO` (`SCHED_IDLE`, idle I/O). Bluetooth LE keyboards and mice pass every report through it (`uhid`). Wake-up delay of a process that sleeps 8 ms at a time:
+
+| Load | Priority | p95 | worst | later than 8 ms |
+|---|---|---|---|---|
+| 20 busy threads in the user session | idle | 1.1 ms | 1.7 ms | 0% |
+| 20 busy threads in the user session | normal | 0.1 ms | 2.0 ms | 0% |
+| the same + a system service with 4 busy threads | idle | 21.8 ms | 106 ms | 17.4% |
+| the same + a system service with 4 busy threads | normal | 0.3 ms | 1.6 ms | 0% |
+
+So a compile job in the user session is harmless (the user and system slices share the CPU fairly); a busy system service is not, because all services compete inside `system.slice` and an idle task there has weight 3.
+
+**BIOS.** All measurements are with BIOS 310. ASUS offers 311 (EZ Flash file of 2026-08-05); its notes list 23 security fixes and nothing else. Not installed here yet.
+
+**VRR and HDR.** No DSB poll error in any of the 30 boots in the journal (VRR "Never" on eDP-1). xe #8976, #9253 and #9296 are still open, so VRR stays off. HDR can be turned on in Plasma now; xe #9692 (Panel Replay with PQ HDR: frozen picture or new frames at 30 Hz) is open.
 
 ## 4. Comparison with Dell XPS / Omarchy claims
 
@@ -299,17 +362,19 @@ Measured over 30 s idle on battery: `duo-rotate`, `zenbook-duo-profile-sync` and
 | Priority | Module / item | Status |
 |---|---|---|
 | P0 | `touchscreen-hid`: top touchscreen + pen (driver, 180° calibration) | ✅ applied (after reboot) + kernel patch |
-| P0 | `audio-ghost-rt722`: audio on 7.2.x | ✅ applied (DKMS) |
+| P0 | `audio-ghost-rt722`: audio on 7.2.x | ✅ fixed upstream in 7.3; the module is only for 7.2.x |
+| P0 | `display-dmc-firmware`: DMC v2.36 instead of v2.38 (xe #10013) | ✅ installed 2026-12-27, takes effect at the next boot |
 | P0 | `sensors-ish-firmware`: rotation / ALS / hinge | ✅ applied, works live |
 | P0 | `sensors-accel-mount`: accelerometer mount matrix | ✅ |
 | P0 | `power-dtt`: Windows power tables | ✅ applied, verified |
-| P0 | DSB errors: KDE VRR policy "Never" | ✅ permanent fix in 7.3-rc6 / 7.2.y stable (`kernel/patches/0002`) |
+| P0 | DSB errors: KDE VRR policy "Never" | ✅ VRR DC balance off by default since 7.3-rc6 |
 | P1 | `keyboard-hid-asus`: backlight, Fn keys, Fn-lock, mic LED, USB + BT | ✅ (no action assigned to Copilot/MyASUS/F13/display-switch keys) |
 | P1 | `power-profile-sync`: power-saver → quiet + low-power | ✅ |
 | P1 | `power-runtime-pm`: runtime PM for platform PCI functions | ✅ |
 | P1 | `power-tpm-rng`: stop TPM hwrng polling | ✅ |
 | P1 | `wifi-powersave-ac`: Wi-Fi power saving off on AC | ✅ |
-| P0 | `display-edp2-tcss`: bottom panel after a docked power-on (TCSS power for port B, xe #9196) | ✅ DKMS, verified; RFC sent upstream 2026-10-06 (section 3.1.7) |
+| P0 | `display-edp2-tcss`: bottom panel after a docked power-on (TCSS power for port B, xe #9196) | ✅ fixed upstream in 7.3.8 / 7.4 (section 3.1.7); the module is only for older kernels |
+| P1 | `input-bluetooth-priority`: `bluetoothd` at normal priority | ✅ worst delay 1.6 ms instead of 106 ms under load |
 | P1 | `desktop-kde-duo`: duo-rotate (rotation, dual-panel layout following the hinge, touch/pen mapping, bottom panel off while docked), also on the login screen, + single brightness slider for both panels | ✅ (no posture detection from the hinge sensor yet) |
 | P1 | `system-health`: DKMS check after kernel updates, fix check at login | ✅ notifies only on problems |
 | P2 | `desktop-power-widget`: live power draw in the panel | ✅ |
@@ -320,8 +385,8 @@ Measured over 30 s idle on battery: `duo-rotate`, `zenbook-duo-profile-sync` and
 | P2 | `display-dpcd-backlight`: panel brightness over DPCD | ✅ |
 | P2 | `display-psr-et-off`: ghost cursor | ✅ |
 | P2 | `display-dsc-10bit`: 10-bit via DSC | ✅ bpp 18 → 30, PR SU stays on, no power cost (4.95 / 4.78 W) |
-| P2 | HDR | 🔜 waits for libdisplay-info 0.4.0 in Arch (section 3.1.5) |
-| P2 | `asus-screenpad`: disable the bogus backlight (+ upstream patch) | 🔜 |
+| P2 | HDR | 🔜 can be turned on since libdisplay-info 0.4.0; to be tested (section 3.10) |
+| P2 | `asus-screenpad`: bogus backlight value | ✅ fixed upstream |
 | P2 | Suspend: s2idle validation, S0i2.x | ✅ works, ~0.9%/h; S0i2.1 only, S0i2.2 blocked by CSE firmware (section 7) |
 | P2 | Battery charge limit | 🔜 `charge_control_end_threshold`=100 (80% can be selected in KDE power settings) |
 | P3 | `camera-ir-howdy`: IR face recognition; `presence`: lock when walking away | 🔜 |

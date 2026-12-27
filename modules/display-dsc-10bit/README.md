@@ -24,4 +24,5 @@ sudo grep -o 'bpp=[0-9]*' /sys/kernel/debug/dri/0/i915_display_info   # bpp=30 m
 - Works on all kernels.
 - Requires `display-psr-et-off`: DSC together with Panel Replay Early Transport can corrupt the picture (xe #8923).
 - Measured: `bpp` 18 -> 30, Panel Replay Selective Update stays on, no measurable power cost (4.95 W -> 4.78 W).
-- 10 bpc is also what HDR needs. HDR itself still waits for libdisplay-info 0.4.0 in Arch.
+- 10 bpc is also what HDR needs.
+- 7.4 still needs it: its new "DSC before dithering" rule covers HDMI only.
