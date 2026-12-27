@@ -321,6 +321,8 @@ duo_revert_manifest() {
 		dkms)
 			dkms remove -m "$a" -v "$b" --all >/dev/null 2>&1 || true
 			rm -rf "/usr/src/$a-$b"
+			# kernel sources its build.sh downloaded
+			rm -rf "/var/cache/zenbook-duo/${a#zenbook-duo-}-src"
 			ok "removed dkms $a/$b"
 			# the initramfs may carry its own copy of the module (xe does)
 			DUO_NEED_INITRAMFS=1
