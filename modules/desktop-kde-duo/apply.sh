@@ -3,8 +3,8 @@
 # Plasma login screen (user plasmalogin):
 #  * duo-rotate: follows the accelerometer (after it is stable for 1 s), rotates the two
 #    panels 180 degrees apart (the top panel is mounted upside down), lays them out
-#    around the hinge, maps each touchscreen/pen to its panel after every output change,
-#    and turns the bottom panel off while the keyboard is docked on it (USB 0b05:1cd7);
+#    around the hinge, maps each touchscreen/pen to its panel, and turns the bottom
+#    panel off while the keyboard is docked on it (USB 0b05:1cd7);
 #  * kwin-output-prefs: one brightness slider drives both panels' hardware backlights;
 #  * boot-dock (system, at boot): records whether the keyboard was docked at power-on
 #    in /run/zenbook-duo for duo-rotate, which cannot read the kernel log on the login screen.

@@ -15,17 +15,17 @@
 //  * otherwise follow iio-sensor-proxy, but only after an orientation has been
 //    stable for STABLE_MS. The accelerometer is only claimed while undocked, so
 //    the sensor hub can stay idle when the posture is fixed anyway;
-//  * at start, when KWin adds an input device and after a resume, check that each
-//    touchscreen and pen is mapped to its own panel (see applyTouch);
-//  * eDP-2 wedge (xe #7764 / #9196): booting with the keyboard docked leaves the
-//    bottom panel's PHY without refclk; the first enable of pipe B then fails and
-//    can hang the whole machine. So after a docked power-on the bottom panel is
-//    not enabled at all for that boot, unless the patched xe from
-//    modules/display-edp2-tcss is running (the user is told to power on with the
-//    keyboard lifted), it is never re-enabled while the system shuts down, and
-//    after each enable (and at start) the kernel log is checked for the wedge; if
-//    found, the panel stays off for the rest of the boot and the user is told how
-//    to recover (full power reset).
+//  * at start, when KWin adds a screen or an input device and after a resume, check
+//    that each touchscreen and pen is mapped to its own panel (see applyTouch);
+//  * eDP-2 wedge (xe #7764 / #9196): on kernels before 6.18.67 / 7.3.8 / 7.4,
+//    booting with the keyboard docked leaves the bottom panel's PHY without refclk;
+//    the first enable of pipe B then fails and can hang the whole machine. On those,
+//    after a docked power-on, the bottom panel is not enabled at all for that boot
+//    (the user is told to power on with the keyboard lifted), unless the patched xe
+//    from modules/display-edp2-tcss is running. On every kernel it is never
+//    re-enabled while the system shuts down, and after each enable (and at start)
+//    the kernel log is checked for the wedge; if found, the panel stays off for the
+//    rest of the boot and the user is told how to recover (full power reset).
 //
 // The accelerometer carries a mount matrix (modules/sensors-accel-mount) so its
 // orientation is expressed in the top panel's frame: laptop upright = bottom-up.
@@ -45,15 +45,17 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QScreen>
 #include <QSocketNotifier>
 #include <QTimer>
+#include <algorithm>
 #include <iostream>
 #include <libudev.h>
 
 using Rotation = KScreen::Output::Rotation;
 
 static constexpr int STABLE_MS = 1000;   // orientation must hold this long
-static constexpr int TOUCH_DELAY_MS = 2000; // let KWin finish setting up added devices first
+static constexpr int TOUCH_DELAY_MS = 2000; // let KWin finish setting up added devices and screens first
 static constexpr int DOCK_STABLE_MS = 1000; // dock state must hold this long (pogo pins bounce)
 static constexpr int WEDGE_CHECK_MS = 12000; // pipe B flip_done times out after 10 s
 static constexpr double DOCKED_BOOT_S = 20; // keyboard enumerated this soon after power-on: it was docked
@@ -77,10 +79,18 @@ static bool isIdentity(const QString &matrix)
     return true;
 }
 
-// The patched xe from modules/display-edp2-tcss powers eDP-2's PHY itself, so a
-// docked power-on no longer breaks the bottom panel.
+// Does xe power eDP-2's PHY itself, so that a docked power-on does no harm? Kernels
+// with "drm/i915/ptl+: Fix TypeC detection for eDP on port B" (6.18.67, 7.3.8, 7.4)
+// do, and name that PHY in the panel's AUX channel: "AUX B/DDI B/PHY TC1", "PHY B"
+// before. On older ones the patched xe from modules/display-edp2-tcss does.
 static bool xeHandlesDockedBoot()
 {
+    const QDir drm(QStringLiteral("/sys/class/drm"));
+    for (const QString &c : drm.entryList({QStringLiteral("card*-") + BOTTOM}, QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile aux(drm.filePath(c + QStringLiteral("/ddc/name")));
+        if (aux.open(QIODevice::ReadOnly) && aux.readAll().contains("/PHY TC"))
+            return true;
+    }
     QFile f(QStringLiteral("/sys/module/xe/parameters/zenbook_duo_edp2_tcss"));
     return f.open(QIODevice::ReadOnly) && f.readAll().trimmed() == "Y";
 }
@@ -198,7 +208,7 @@ public:
         m_dockedAtBoot = dockedAtBoot();
         if (m_dockedAtBoot && xeHandlesDockedBoot()) {
             m_dockedAtBoot = false;
-            log(QStringLiteral("powered on with the keyboard docked; patched xe powers eDP-2, bottom panel allowed"));
+            log(QStringLiteral("powered on with the keyboard docked; xe powers the bottom panel itself, so it may turn on"));
         } else if (m_dockedAtBoot) {
             log(QStringLiteral("powered on with the keyboard docked: bottom panel stays off this boot"));
         }
@@ -214,6 +224,9 @@ public:
                     QStringLiteral("org.freedesktop.login1.Manager"), QStringLiteral("PrepareForShutdown"), this,
                     SLOT(prepareForShutdown(bool)));
 
+        // The bottom panel's touchscreen can only be mapped while that panel is on: check
+        // when it turns on, and when the screens come back after a resume.
+        connect(qApp, &QGuiApplication::screenAdded, this, [this] { m_touch.start(); });
         // Devices are re-added e.g. when i2c-hid re-probes on resume: check them again.
         QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/InputDevice"),
                                               QStringLiteral("org.kde.KWin.InputDeviceManager"), QStringLiteral("deviceAdded"), this,
@@ -467,13 +480,12 @@ private:
         }
     }
 
-    bool outputEnabled(const QString &output) const
+    // Is KWin showing something on this panel right now? Not while the panel is turned
+    // off, nor for a moment after a resume, before KWin has its screens back.
+    static bool screenPresent(const QString &output)
     {
-        for (const auto &o : m_config ? m_config->outputs() : KScreen::OutputList()) {
-            if (o->name() == output)
-                return o->isEnabled();
-        }
-        return false;
+        const auto screens = QGuiApplication::screens();
+        return std::any_of(screens.begin(), screens.end(), [&output](const QScreen *s) { return s->name() == output; });
     }
 
     // Map each touchscreen/pen to its panel: the two panels are identical, so KWin
@@ -504,8 +516,9 @@ private:
                 out = BOTTOM;
             else
                 continue;
-            // KWin only finds enabled outputs by name: leave the docked bottom panel's alone.
-            if (outputEnabled(out) && dev.property("outputName").toString() != out) {
+            // KWin looks the name up among its current screens. For any other name it saves
+            // an empty mapping, and after the next login it guesses between the two panels.
+            if (screenPresent(out) && dev.property("outputName").toString() != out) {
                 dev.setProperty("outputName", out);
                 log(QStringLiteral("touch: %1 -> %2").arg(n, out));
             }
