@@ -111,3 +111,13 @@ module_applies_to_kernel() {
 	[[ -n $KERNEL_MAX ]] && ! kver_lt "$krel" "$KERNEL_MAX" && return 1
 	return 0
 }
+
+# Does any installed kernel need the module? No once a fix is upstream (KERNEL_MAX)
+# and every older kernel is gone.
+module_applies_to_installed_kernels() {
+	local k
+	for k in $(installed_kernels); do
+		module_applies_to_kernel "$k" && return 0
+	done
+	return 1
+}

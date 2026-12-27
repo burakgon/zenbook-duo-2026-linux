@@ -39,6 +39,24 @@ module_status() {
 	return "$rc"
 }
 
+# Is there anything for the loaded module to do on this machine? Not when no installed
+# kernel is in its range, or when its own check says so (exit code 2).
+module_needed() {
+	local rc=0
+	module_applies_to_kernel "$(uname -r)" || {
+		module_applies_to_installed_kernels
+		return
+	}
+	module_status "$MOD_DIR" || rc=$?
+	((rc != 2))
+}
+
+# Applied since the last boot, and the loaded module only works after a reboot?
+reboot_pending() {
+	[[ $REBOOT == yes ]] && is_applied "$MOD_ID" &&
+		(($(stat -c %Y "$DUO_STATE_DIR/modules/$MOD_ID/applied") > $(awk '$1 == "btime" {print $2}' /proc/stat)))
+}
+
 # status_label RC WIDTH: padded first, colored second, so columns line up with or without a tty
 status_label() {
 	local text color
@@ -46,6 +64,7 @@ status_label() {
 	0) text="ok" color="$C_GREEN" ;;
 	1) text="NEEDS FIX" color="$C_RED" ;;
 	2) text="n/a" color="$C_DIM" ;;
+	reboot) text="REBOOT" color="$C_YELLOW" ;;
 	*) text="?" color="$C_YELLOW" ;;
 	esac
 	printf '%s%-*s%s' "$color" "$2" "$text" "$C_RESET"
@@ -66,7 +85,7 @@ ${C_BOLD}Usage${C_RESET}
   ./duo list                         every module: needed on this kernel? applied? healthy?
   ./duo info MODULE                  what a module fixes, what it changes, how to undo it
   ./duo status [MODULE...]           run the health checks (all modules by default)
-  sudo ./duo apply --recommended     apply every default module
+  sudo ./duo apply --recommended     apply every default module this machine needs
   sudo ./duo apply MODULE...         apply the given modules
   sudo ./duo revert MODULE...|--all  undo exactly what those modules changed
   ./duo doctor                       whole-machine PASS / WARN / FAIL summary (sudo for all checks)
@@ -78,7 +97,7 @@ EOF
 }
 
 cmd_list() {
-	local dir rc applied krel n=0 healthy=0 todo=()
+	local dir rc applied krel n=0 healthy=0 todo=() waiting=() obsolete=()
 	krel="$(uname -r)"
 	running_kernel_check
 	printf '%s%-28s %-9s %-9s %-6s %-9s %-10s %s%s\n' "$C_BOLD" MODULE CATEGORY SEVERITY RISK APPLIED STATE SUMMARY "$C_RESET"
@@ -90,19 +109,34 @@ cmd_list() {
 		else
 			module_status "$dir" || rc=$?
 		fi
+		((rc == 1)) && reboot_pending && rc=reboot
 		is_applied "$MOD_ID" && applied="yes" || applied="-"
 		printf '%-28s %-9s %-9s %-6s %-9s %s %s\n' "$MOD_ID" "$CATEGORY" "$SEVERITY" "$RISK" "$applied" "$(status_label $rc 10)" "$SUMMARY"
-		((rc == 2)) && continue
+		if [[ $rc == 2 ]]; then
+			[[ $applied == yes ]] && ! module_needed && obsolete+=("$MOD_ID")
+			continue
+		fi
 		n=$((n + 1))
-		((rc == 0)) && healthy=$((healthy + 1))
-		((rc == 1)) && todo+=("$MOD_ID")
+		case "$rc" in
+		0) healthy=$((healthy + 1)) ;;
+		1) todo+=("$MOD_ID") ;;
+		reboot) waiting+=("$MOD_ID") ;;
+		esac
 	done < <(module_dirs)
 	echo
+	if ((${#waiting[@]})); then
+		printf '%sWaiting for a reboot:%s %s\n' "$C_BOLD" "$C_RESET" "${waiting[*]}"
+	fi
 	if ((${#todo[@]})); then
 		printf '%s%d of %d modules healthy.%s Fix the rest with:\n  sudo ./duo apply %s\n' "$C_BOLD" "$healthy" "$n" "$C_RESET" "${todo[*]}"
 		printf '  (./duo info MODULE explains each one)\n'
+	elif ((${#waiting[@]})); then
+		printf '%d of %d modules healthy on %s.\n' "$healthy" "$n" "$krel"
 	else
 		printf '%sAll %d modules healthy on %s.%s\n' "$C_GREEN" "$n" "$krel" "$C_RESET"
+	fi
+	if ((${#obsolete[@]})); then
+		printf '%sNo longer needed on this machine.%s Remove with:\n  sudo ./duo revert %s\n' "$C_BOLD" "$C_RESET" "${obsolete[*]}"
 	fi
 }
 
@@ -115,7 +149,9 @@ cmd_status() {
 		module_load "$dir"
 		log "$MOD_ID - $NAME"
 		if ! module_applies_to_kernel "$(uname -r)"; then
-			info "not applicable to kernel $(uname -r) (range: ${KERNEL_MIN:-any} .. <${KERNEL_MAX:-any})"
+			info "not needed on kernel $(uname -r) (only ${KERNEL_MIN:-any} .. <${KERNEL_MAX:-any})"
+			is_applied "$MOD_ID" && ! module_applies_to_installed_kernels &&
+				warn "no installed kernel needs it any more: sudo ./duo revert $MOD_ID"
 			continue
 		fi
 		[[ -f $dir/status.sh ]] || { info "no status check"; continue; }
@@ -184,7 +220,7 @@ cmd_apply() {
 	if [[ ${1:-} == --recommended ]]; then
 		while read -r dir; do
 			module_load "$dir"
-			[[ $DEFAULT == on ]] && ids+=("$MOD_ID")
+			[[ $DEFAULT == on ]] && module_needed && ids+=("$MOD_ID")
 		done < <(module_dirs)
 	else
 		ids=("$@")

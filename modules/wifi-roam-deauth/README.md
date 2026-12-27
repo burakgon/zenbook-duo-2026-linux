@@ -36,7 +36,7 @@ A good roam is a `disconnect from AP …` line followed by a single `associate w
 `sudo ./duo revert wifi-roam-deauth`, then reboot. To turn the change off without a reboot: `echo 0 | sudo tee /sys/module/mac80211/parameters/zenbook_duo_roam_deauth`.
 
 ## Notes
-- 7.3 does not have the fix (no review yet); the patches apply to 7.3.0 unchanged (DKMS 1.1).
+- No kernel up to 7.4 has the fix. On 2026-11-28 another user confirmed the upstream patch on a Qualcomm WCN7850 (ath12k): their 4 to 8 minute outages after a roam are gone. The maintainer has not answered yet. The patches apply to 7.3 and 7.4 unchanged.
 - Verified on 2026-10-15 (7.2.9-2-cachyos) with an experimental build that had a runtime switch for the deauthentication and for the response wait:
   - Without the deauthentication, the Deco ignored Reassociation Requests sent 0 and 500 ms after the first one and answered one sent after 1 s.
   - With the deauthentication, the 6 GHz → 5 GHz roam on one unit, roams between units and reassociations with the current AP all completed on the first attempt in 64–74 ms.

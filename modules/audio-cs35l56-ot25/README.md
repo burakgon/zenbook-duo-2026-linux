@@ -1,5 +1,7 @@
 # audio-cs35l56-ot25
 
+**Only for kernel 7.2.11.** `./duo list` shows this module as n/a on every other kernel.
+
 Gives you working speakers, headphones and microphones on kernel 7.2.11.
 
 ## The problem

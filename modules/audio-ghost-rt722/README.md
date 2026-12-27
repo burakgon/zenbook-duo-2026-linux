@@ -1,5 +1,7 @@
 # audio-ghost-rt722
 
+**Only for 7.2.x kernels.** 7.3 and later have the fix; `./duo list` shows this module as n/a there.
+
 Gives you working speakers, headphones and microphones on 7.2.x kernels.
 
 ## The problem
@@ -24,5 +26,5 @@ dkms status zenbook-duo-soundwire-intel
 `sudo ./duo revert audio-ghost-rt722`, then reboot. The `dkms` package stays installed (remove it with `pacman -Rns dkms` if nothing else needs it).
 
 ## Notes
-- Kernel range: below 7.3-rc1 (`KERNEL_MAX="7.3-rc1"`). On 7.3 and later the fix is upstream and `./duo list` shows this module as n/a.
+- Kernel range: 7.2 up to 7.3-rc1 (`KERNEL_MIN="7.2"`, `KERNEL_MAX="7.3-rc1"`).
 - With the fix, the CS35L56 amplifiers load ASUS's own tuning and calibration from firmware.

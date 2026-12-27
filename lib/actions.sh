@@ -27,15 +27,17 @@ _record() {
 	grep -qxF "$*" "$(_manifest)" 2>/dev/null || printf '%s\n' "$*" >>"$(_manifest)"
 }
 
-# Only udev/systemd reloads are automatic. The initramfs is rebuilt solely when a
-# module asks for it (duo_need_initramfs): of the drivers we touch, only xe and
-# soundwire-bus live in the initramfs, and xe options go on the kernel cmdline.
+# Reloads are automatic, and so is the initramfs for display firmware, which it holds
+# a copy of. For anything else a module asks for a rebuild (duo_need_initramfs): of the
+# drivers we touch, only xe and soundwire-bus live in the initramfs, and xe options go
+# on the kernel cmdline.
 _mark_for_path() {
 	case "$1" in
 	/etc/udev/hwdb.d/* | /usr/lib/udev/hwdb.d/*) DUO_NEED_HWDB_UPDATE=1 DUO_NEED_UDEV_RELOAD=1 ;;
 	/etc/udev/* | /usr/lib/udev/*) DUO_NEED_UDEV_RELOAD=1 ;;
 	/etc/systemd/user/* | /usr/lib/systemd/user/*) DUO_NEED_USER_SYSTEMD_RELOAD=1 ;;
 	/etc/systemd/* | /usr/lib/systemd/*) DUO_NEED_SYSTEMD_RELOAD=1 ;;
+	/usr/lib/firmware/updates/i915/* | /usr/lib/firmware/updates/xe/*) DUO_NEED_INITRAMFS=1 DUO_NEED_REBOOT=1 ;;
 	esac
 }
 
@@ -141,14 +143,24 @@ duo_cmdline_add() {
 duo_dkms_install() {
 	local src="$1" name="$2" ver="$3" k
 	duo_pkg_install dkms
-	# drop other registered versions of this package (an older release of the module)
+	# drop other versions of this package (an older release of the module), including
+	# a source copy DKMS no longer knows: it unregisters a module with the last kernel
+	# it was built for, and the pacman hook builds every /usr/src/*/dkms.conf
 	local old
-	for old in $(dkms status -m "$name" 2>/dev/null | sed -n "s|^$name/\([^,]*\),.*|\1|p" | sort -u); do
+	for old in $({
+		dkms status -m "$name" 2>/dev/null | sed -n "s|^$name/\([^,]*\),.*|\1|p"
+		for k in "/usr/src/$name"-[0-9]*/dkms.conf; do
+			[[ -e $k ]] && k="${k%/dkms.conf}" && echo "${k#"/usr/src/$name-"}"
+		done
+	} | sort -u); do
 		[[ $old == "$ver" ]] && continue
-		dkms remove -m "$name" -v "$old" --all >/dev/null 2>&1 && rm -rf "/usr/src/$name-$old" && ok "removed dkms $name/$old"
+		dkms remove -m "$name" -v "$old" --all >/dev/null 2>&1 || true # DKMS may not know it
+		rm -rf "/usr/src/$name-$old" && ok "removed dkms $name/$old"
 	done
 	rm -rf "/usr/src/$name-$ver"
 	cp -a "$src" "/usr/src/$name-$ver"
+	# root runs the build scripts in there on every kernel update
+	chown -R root:root "/usr/src/$name-$ver"
 	dkms add -m "$name" -v "$ver" >/dev/null 2>&1 || true
 	_record dkms "$name" "$ver"
 	for k in $(installed_kernels); do
