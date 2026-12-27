@@ -1,6 +1,6 @@
 # ASUS Zenbook Duo 2026 (UX8407AA) on Linux — hardware report
 
-Initial scan: 2026-10-04 on `7.3.0-rc5-1-cachyos-rc`. Boot logs from `7.2.9-1-cachyos` (three boots) were also analysed. Later measurements (2026-10-04/05) were taken on 7.2.9. The review for kernel 7.4 (2026-12-27) is in [section 3.10](#310-kernel-74-and-linux-firmware-20261224-2026-12-27); it says which of the fixes below are still needed.
+Initial scan: 2026-10-04 on `7.3.0-rc5-1-cachyos-rc`. Boot logs from `7.2.9-1-cachyos` (three boots) were also analysed. Later measurements (2026-10-04/05) were taken on 7.2.9. The review for kernel 7.4 and BIOS 311 (2026-12-27/28) is in [section 3.10](#310-kernel-74-and-linux-firmware-20261224-2026-12-27); it says which of the fixes below are still needed.
 
 Raw data (ACPI tables, the DTT data vault, a thermald dump) lives in `hardware-scan/`. To regenerate it: `./duo scan --acpi`.
 
@@ -28,7 +28,7 @@ Upstream commits, bug numbers and patch series referenced here are collected in 
 | USB4/TB | 2 ports, two TB domains, user security level + IOMMU DMA protection | thunderbolt, boltd | ✅ |
 | Battery | 99 Wh, 2 cycles | BAT0, `charge_control_end_threshold` | ✅ (limit 100%) |
 | Thermal/power | DTT (INTC10D4), SoC Power Slider, asus-wmi platform profile | int3400, processor_thermal | ❌ → ✅ (thermald) |
-| Firmware | BIOS UX8407AA.310 (2026-07-08), EC 3.4, ME 21.0.2.1482 | fwupd: only a UEFI dbx update available | ✅ |
+| Firmware | BIOS UX8407AA.311 (2026-07-31; 310 until 2026-12-28), EC 3.4, ME 21.0.6.1538 | fwupd: only a UEFI dbx update available | ✅ |
 
 ## 2. Audio on 7.2.9
 
@@ -218,7 +218,7 @@ The Intel DTT data vault in the BIOS (GDDV, 3131 bytes, LZMA) was decoded (`hard
 
 - 7.2.x: see section 2 (`audio-ghost-rt722`).
 - 7.2.11: no sound card again, for a different reason. The stable backport `4b7f393a01f8` makes `sof_sdw` connect the amp feedback to the CS35L56 DAI `cs35l56-ot25` (SoundWire DP4), but the codec patch that adds that DAI (`86c8360c97f6`) was not backported: `ASoC: CODEC DAI cs35l56-ot25 not registered`, and the card waits forever. `audio-cs35l56-ot25` builds the 7.2.11 CS35L56 codec with that patch; after reloading the codec the waiting card registered without a reboot (ASUS tuning and calibration loaded, speakers and mics in PipeWire). Queued for 7.2.12.
-- The Cirrus CS35L56 amplifiers load ASUS-specific tuning and calibration, so the EQ layer that the XPS needs in userspace lives in firmware here.
+- The Cirrus CS35L56 amplifiers load ASUS-specific tuning and calibration, so the EQ layer that the XPS needs in userspace lives in firmware here. The tuning is a firmware file; the calibration is an EFI variable, which the update to BIOS 311 deleted (section 3.10, `audio-speaker-calibration`).
 - On the test system, PulseAudio had replaced pipewire-pulse, which broke browser audio; reverting to pipewire-pulse fixed it. Not a hardware issue.
 
 ### 3.7 Network (`wifi-powersave-ac`)
@@ -253,7 +253,7 @@ The Intel DTT data vault in the BIOS (GDDV, 3131 bytes, LZMA) was decoded (`hard
 - Every Panel Replay setting change then waits 2 s per try. `zenbook-duo-psr-et-off.service`, which makes one at boot, took 10 s instead of 0.05 s, so the login screen came 10 s later.
 - The journal has 29 boots with v2.36 (kernels 7.2.9 to 7.3.6) and none of these messages in any of them.
 - Same finding upstream: xe #10013 (ThinkPad X1 Carbon Gen 14). Errors in 5 of 6 boots with v2.38, none in 5 boots after going back to the previous linux-firmware on the same kernels; in `i915/` and `xe/` the two packages differ only in the DMC files. That laptop also hung at power-off.
-- Fix until linux-firmware ships a repaired version: v2.36 in `/usr/lib/firmware/updates/i915/`, also in the initramfs.
+- Fix until linux-firmware ships a repaired version: v2.36 in `/usr/lib/firmware/updates/i915/`, also in the initramfs. First boot with it (2026-12-28, same kernel, BIOS updated in the same restart): none of these messages, the service took 0.09 s, and the login screen started 7.9 s after the kernel instead of 19.1 s.
 
 **No longer needed on 7.4**
 
@@ -300,9 +300,11 @@ Tested docked over USB: all five interfaces bound as intended, backlight 0–3, 
 
 So a compile job in the user session is harmless (the user and system slices share the CPU fairly); a busy system service is not, because all services compete inside `system.slice` and an idle task there has weight 3.
 
-**BIOS.** All measurements are with BIOS 310. ASUS offers 311 (EZ Flash file of 2026-08-05); its notes list 23 security fixes and nothing else, and ASUS does not allow going back. Not installed here yet. Both images unpacked and compared:
+**BIOS 311** (EZ Flash file of 2026-08-05, installed 2026-12-28). ASUS's notes list 23 security fixes and nothing else, and ASUS does not allow going back. The measurements in this report are with 310 unless noted. Both images were unpacked and compared before the update, the running system before and after it:
 
-- Identical: the 55 ACPI tables stored in the image, among them the DSDT and every SSDT this laptop runs with; the panel configuration (VBT); the embedded controller firmware; the setup menus and their defaults. The tables the BIOS builds at boot (DMAR, NHLT, SDEV, …) are not in the image and were not compared.
+- Identical: the 55 ACPI tables stored in the image; the panel configuration (VBT); the embedded controller firmware; the setup menus and their defaults. On the running system DMAR, NHLT, SDEV and 30 other tables are the same byte for byte, and the DSDT and seven SSDTs differ only in memory addresses.
+- Kept: the settings (VMD off, Secure Boot off) and the boot order.
+- **Lost: the speaker calibration.** The EFI variable `CirrusSmartAmpCalibrationData` was gone, so the CS35L56 amplifiers ran on default values (no `Calibration applied` in the kernel log). `alsactl store` then fails with `No data available` and saves no mixer settings at all. The values were still in `/var/lib/alsa/asound.state`, where alsactl had stored the driver's `CAL_DATA_RB` controls before the update; the variable made from them has the same SHA-256 as the lost one. The driver took it without a restart (`CAL_SET_STATUS` is *Set* on both amplifiers during playback). `audio-speaker-calibration` keeps a copy from now on.
 - Changed: Secure Boot, TPM, crypto, variable storage and capsule code, the management engine (21.0.2.1482 → 21.0.6.1538), and the CPU microcode (0x119 → 0x11c; Linux loads the newer 0x11d from `intel-ucode` on both).
 - Defaults that matter when an update resets the settings: *Enable VMD controller* is **on**. Other UX8407AA owners run with it on (disk at `10000:e1:00.0`); here it is off, and mkinitcpio had therefore left the `vmd` driver out of all three boot images. `system-vmd-boot` adds it. *Secure Boot Control* is off in the standard defaults and on in the manufacturing defaults.
 
@@ -367,7 +369,8 @@ Measured over 30 s idle on battery: `duo-rotate`, `zenbook-duo-profile-sync` and
 |---|---|---|
 | P0 | `touchscreen-hid`: top touchscreen + pen (driver, 180° calibration) | ✅ applied (after reboot) + kernel patch |
 | P0 | `audio-ghost-rt722`: audio on 7.2.x | ✅ fixed upstream in 7.3; the module is only for 7.2.x |
-| P0 | `display-dmc-firmware`: DMC v2.36 instead of v2.38 (xe #10013) | ✅ installed 2026-12-27, takes effect at the next boot |
+| P0 | `display-dmc-firmware`: DMC v2.36 instead of v2.38 (xe #10013) | ✅ confirmed 2026-12-28: 0 instead of 79 timeouts |
+| P1 | `audio-speaker-calibration`: speaker calibration back after a BIOS update | ✅ restored after the update to 311 |
 | P0 | `sensors-ish-firmware`: rotation / ALS / hinge | ✅ applied, works live |
 | P0 | `sensors-accel-mount`: accelerometer mount matrix | ✅ |
 | P0 | `power-dtt`: Windows power tables | ✅ applied, verified |

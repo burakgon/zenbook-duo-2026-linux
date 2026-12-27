@@ -22,3 +22,4 @@ readlink -f /sys/class/nvme/nvme0      # .../0000:55:00.0/... = VMD off, .../100
 ## Notes
 - Not tested here with VMD on. It is the driver other UX8407AA owners boot with: their kernel logs in [xe #7764](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/7764) and [xe #9196](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/9196) show the disk as `10000:e1:00.0`.
 - Not needed while VMD is on: mkinitcpio then adds the driver by itself.
+- The update from BIOS 310 to 311 kept VMD off here (2026-12-28).
