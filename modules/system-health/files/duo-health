@@ -1,13 +1,23 @@
 #!/bin/bash
 # duo-health (zenbook-duo-2026-linux, module system-health)
-#   --kernels  after a kernel install/upgrade (pacman hook): are the DKMS fixes built for
-#              every installed kernel? Prints to the pacman output.
+#   --kernels  after a kernel or display firmware upgrade (pacman hook): are the DKMS fixes
+#              built for every installed kernel, is the firmware override still right?
+#              Prints to the pacman output.
 #   --login    once per login (user service): are sound, sensors and the keyboard fix
 #              actually working? Sends a desktop notification for each problem, else silent.
 set -u
 STATE=/var/lib/zenbook-duo/modules
 applied() { [[ -f $STATE/$1/applied ]]; }
 say() { printf 'zenbook-duo: %s\n' "$*"; }
+
+# display-dmc-firmware replaces one faulty version (it notes which). Prints the version
+# linux-firmware ships once that is another one: then the override may only be in the way.
+new_dmc() {
+	local fw=/usr/lib/firmware/i915/xe3lpd_dmc.bin old new
+	old="$(cat "$STATE/display-dmc-firmware/replaces" 2>/dev/null)" || return 1
+	new="$({ zstd -dcq "$fw.zst" || cat "$fw"; } 2>/dev/null | od -An -tu2 -j88 -N4 | awk 'NF == 2 {print $2 "." $1}')"
+	[[ -n $new && $new != "$old" ]] && echo "$new"
+}
 
 kernels() {
 	local k ver all73=1
@@ -16,18 +26,18 @@ kernels() {
 		ver="$(basename "$(dirname "$k")")"
 		[[ $ver =~ ^7\.([3-9]|[1-9][0-9])\. || $ver =~ ^([89]|[1-9][0-9])\. ]] || all73=0
 		if applied keyboard-hid-asus; then
-			if [[ $ver =~ ^7\.[23]\. ]]; then
+			if [[ $ver =~ ^(7\.([2-9]|[1-9][0-9])|[89]\.[0-9]+|[1-9][0-9]+\.[0-9]+)\. ]]; then
 				dkms status -m zenbook-duo-hid-asus -k "$ver" 2>/dev/null | grep -q installed ||
 					say "$ver: keyboard fix (hid-asus) did not build; see: dkms status, sudo ./duo apply keyboard-hid-asus"
 			else
-				say "$ver: no keyboard fix for this kernel series (sources for 7.2/7.3 only): backlight and some Fn keys fall back to stock hid-asus"
+				say "$ver: no keyboard fix for this kernel (7.2 and later only): no backlight and Fn keys there"
 			fi
 		fi
 		if applied audio-ghost-rt722 && [[ $ver =~ ^7\.2\. ]]; then
 			dkms status -m zenbook-duo-soundwire-intel -k "$ver" 2>/dev/null | grep -q installed ||
 				say "$ver: audio fix (soundwire-intel) did not build: no sound on this kernel; see: dkms status"
 		fi
-		if applied display-edp2-tcss && [[ $ver =~ ^7\. ]]; then
+		if applied display-edp2-tcss && [[ $ver =~ ^7\.([0-2]\.|3\.[0-7][^0-9]) ]]; then
 			dkms status -m zenbook-duo-xe -k "$ver" 2>/dev/null | grep -q installed ||
 				say "$ver: bottom-screen fix (patched xe) did not build (often a network hiccup fetching its sources): power on with the keyboard lifted on this kernel, or retry: sudo ./duo apply display-edp2-tcss"
 		fi
@@ -38,6 +48,9 @@ kernels() {
 	done
 	if applied audio-ghost-rt722 && ((all73)); then
 		say "every installed kernel has the upstream audio fix now: 'sudo ./duo revert audio-ghost-rt722' is safe"
+	fi
+	if ver="$(new_dmc)"; then
+		say "linux-firmware ships display firmware DMC v$ver now, the older one from display-dmc-firmware is still in use. Try the new one: 'sudo ./duo revert display-dmc-firmware', then reboot"
 	fi
 	return 0
 }
@@ -67,12 +80,17 @@ login() {
 		((bound)) || { notify "Keyboard fix not active" "The docked keyboard is not on the patched hid-asus driver (kernel $ver): backlight and Fn keys may not work."; problems=1; }
 	fi
 	# the DKMS builds fetch sources at kernel-update time; the pacman output is easy to miss
-	if applied display-edp2-tcss && [[ ! -e /sys/module/xe/parameters/zenbook_duo_edp2_tcss ]]; then
+	if applied display-edp2-tcss && [[ ! -e /sys/module/xe/parameters/zenbook_duo_edp2_tcss ]] &&
+		! grep -qs 'PHY TC' /sys/class/drm/card*-eDP-2/ddc/name; then
 		notify "Bottom-screen fix not active" "The patched xe driver is not running on kernel $ver (no DKMS build for it). Power on with the keyboard lifted, and run: sudo ./duo apply display-edp2-tcss, then reboot."
 		problems=1
 	fi
 	if applied wifi-roam-deauth && [[ -d /sys/module/mac80211 && ! -e /sys/module/mac80211/parameters/zenbook_duo_roam_deauth ]]; then
 		notify "Wi-Fi roaming fix not active" "The patched mac80211 is not running on kernel $ver. Run: sudo ./duo apply wifi-roam-deauth, then reboot."
+		problems=1
+	fi
+	if ver="$(new_dmc)"; then
+		notify "New display firmware available" "linux-firmware ships DMC v$ver now, but the older version from the display-dmc-firmware fix is still in use. Try the new one: sudo ./duo revert display-dmc-firmware, then reboot."
 		problems=1
 	fi
 	((problems)) || say "login health check: all fine"

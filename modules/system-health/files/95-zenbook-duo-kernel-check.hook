@@ -1,12 +1,14 @@
-# zenbook-duo-2026-linux (system-health): after a kernel update, say whether the
-# DKMS fixes were built for it. Runs after the DKMS install hook (70-*).
+# zenbook-duo-2026-linux (system-health): after a kernel update, say whether the DKMS
+# fixes were built for it; after a display firmware update, whether the override from
+# display-dmc-firmware is still right. Runs after the DKMS install hook (70-*).
 [Trigger]
 Operation = Install
 Operation = Upgrade
 Type = Path
 Target = usr/lib/modules/*/vmlinuz
+Target = usr/lib/firmware/i915/xe3lpd_dmc.bin*
 
 [Action]
-Description = Checking zenbook-duo fixes for the installed kernels...
+Description = Checking the zenbook-duo fixes...
 When = PostTransaction
 Exec = /usr/lib/zenbook-duo/duo-health --kernels
