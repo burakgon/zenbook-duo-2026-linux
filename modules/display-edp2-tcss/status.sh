@@ -3,6 +3,10 @@
 
 param=/sys/module/xe/parameters/zenbook_duo_edp2_tcss
 if [[ ! -e $param ]]; then
+	if grep -qs 'PHY TC' /sys/class/drm/card*-eDP-2/ddc/name; then
+		info "not needed: kernel $(uname -r) powers the bottom panel's PHY itself"
+		return 2
+	fi
 	if [[ ! -d /usr/lib/modules/$(uname -r) ]]; then
 		info "the running kernel was updated: the patched xe loads after a reboot"
 	elif dkms status zenbook-duo-xe 2>/dev/null | grep -q "$(uname -r).*installed"; then

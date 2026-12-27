@@ -1,14 +1,17 @@
 # display-edp2-tcss
 
+**Only for kernels 7.0 to 7.3.7.** 7.3.8, 7.4 and 6.18.67 have the fix; `./duo list` shows this module as n/a there. If you can, update the kernel instead of using it.
+
 Makes the bottom screen work after the laptop was powered on (or restarted) with the keyboard lying on it. Without this, lifting the keyboard in such a boot fails to light the bottom screen and can freeze the whole system.
 
 ## The problem
 - The bottom panel (eDP-2) is driven from display Port B. On Panther Lake that port's PHY is a C20 PHY inside the Type-C subsystem (TCSS), which has to be asked for power before the PHY answers its clock requests.
 - Port B is not a Type-C port, so the xe driver never asks. The firmware does, but only when it lights the bottom panel at power-on, and it skips the panel while the keyboard covers it.
-- After such a power-on, the first enable of eDP-2 fails (`PHY B failed to request refclk`, `Failed to bring PHY B to idle`, `Port B PLL not locked`, `Timeout waiting for DDI BUF B to get active`); every later commit on pipe B times out, or the machine hangs. The state survives warm reboots until a full power reset. Upstream: [xe #9196](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/9196); the patch was sent to intel-gfx / intel-xe as an [RFC](https://lore.kernel.org/all/20261006-ptl-port-b-tcss-v1-1-240670342cd3@gmail.com/) on 2026-10-06 and as a [two-patch v2](https://lore.kernel.org/all/20261015-ptl-port-b-tcss-v2-0-e00ce882402d@gmail.com/) on 2026-10-15.
+- After such a power-on, the first enable of eDP-2 fails (`PHY B failed to request refclk`, `Failed to bring PHY B to idle`, `Port B PLL not locked`, `Timeout waiting for DDI BUF B to get active`); every later commit on pipe B times out, or the machine hangs. The state survives warm reboots until a full power reset. Upstream: [xe #9196](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/9196).
+- The patch here was sent to intel-gfx / intel-xe ([v2](https://lore.kernel.org/all/20261015-ptl-port-b-tcss-v2-0-e00ce882402d@gmail.com/), 2026-10-15). Intel's fix goes one step earlier: port B *is* on a Type-C PHY on these laptops, the driver only failed to detect it ([drm/i915/ptl+: Fix TypeC detection for eDP on port B](https://lore.kernel.org/all/20261029113017.618286-7-imre.deak@intel.com), Imre Deak). It makes this module unnecessary; another UX8407AA owner confirmed it on 7.3.8 ([xe #7764](https://gitlab.freedesktop.org/drm/xe/kernel/-/issues/7764)).
 
 ## What it changes
-- Builds a patched `xe.ko` with DKMS for every installed 7.x kernel (`zenbook-duo-xe`, installed to `/usr/lib/modules/<kernel>/updates/dkms/`), adds `/etc/mkinitcpio.conf.d/zenbook-duo-xe.conf` (`MODULES+=(xe)`: the `kms` hook only picks GPU drivers from `kernel/drivers/gpu/drm/` and would leave the patched one out) and rebuilds the initramfs.
+- Builds a patched `xe.ko` with DKMS for every installed kernel from 7.0 to 7.3.7 (`zenbook-duo-xe`, installed to `/usr/lib/modules/<kernel>/updates/dkms/`), adds `/etc/mkinitcpio.conf.d/zenbook-duo-xe.conf` (`MODULES+=(xe)`: the `kms` hook only picks GPU drivers from `kernel/drivers/gpu/drm/` and would leave the patched one out) and rebuilds the initramfs.
 - `dkms/patches/0001-…` and `0002-…` are the upstream series (v2):
   - `0001-…` serializes the Panther Lake TCSS mailbox (workaround 14020908590) with a display-wide lock. It is shared by all ports, and until now only each Type-C port's own lock covered it.
   - `0002-…` requests TCSS power for a non-TC C20 PHY on Panther Lake (port B) before the PHY clocks are programmed, the same way the driver already does for Type-C ports (including that mailbox workaround). It releases the request once the PLL is disabled and waits for the TCSS power state to follow in both directions. With the panel off (keyboard docked), the hardware is in the same state as with the stock driver.
@@ -22,6 +25,7 @@ Makes the bottom screen work after the laptop was powered on (or restarted) with
 ## Check
 ```sh
 ./duo status display-edp2-tcss
+cat /sys/class/drm/card*-eDP-2/ddc/name                # "PHY TC1": the kernel has the fix; "PHY B": it needs this module
 cat /sys/module/xe/parameters/zenbook_duo_edp2_tcss    # Y = patched xe running
 dkms status zenbook-duo-xe
 journalctl -k -b | grep -E 'PHY B|DDI BUF B|TCSS'      # should be empty
@@ -31,7 +35,7 @@ journalctl -k -b | grep -E 'PHY B|DDI BUF B|TCSS'      # should be empty
 `sudo ./duo revert display-edp2-tcss`, then reboot. The initramfs is rebuilt with the stock xe. To turn the fix off for a single boot, add `xe.zenbook_duo_edp2_tcss=0` to the kernel command line.
 
 ## Notes
-- 7.3 does not have the fix (v2 is still waiting for review); the patches apply to 7.3.0 unchanged (DKMS 1.4).
+- After an update to a fixed kernel: once no older 7.x kernel is installed, `./duo list` suggests `sudo ./duo revert display-edp2-tcss`.
 - v2 (DKMS 1.3) verified on 2026-10-15 (7.2.9-2-cachyos, BIOS 310):
   - Power-on with the keyboard docked, then lifting it.
   - The bottom panel turned off and on from KScreen twice.

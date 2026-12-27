@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Rebuild xe with dkms/patches for every installed 7.x kernel. build.sh fetches
+# Rebuild xe with dkms/patches for every installed 7.x kernel older than 7.3.8, the
+# first one with the upstream fix. build.sh fetches
 # the kernel's own xe/i915 sources (sparse clone), so the module matches the
 # running kernel exactly apart from the patch. xe lives in the initramfs.
 
