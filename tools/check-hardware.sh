@@ -57,8 +57,15 @@ fi
 
 krel="$(uname -r)"
 case "$krel" in
-7.[2-9]* | [89].*) pass "Kernel" "$krel" ;;
-*) warn "Kernel" "$krel: tested on 7.2.x and 7.3; older kernels lack Panther Lake fixes" ;;
+7.[2-9]* | 7.[1-9][0-9]* | [89].*)
+	# the fix for the bottom screen (7.3.8, 7.4) shows in the name of its AUX channel
+	if grep -qs 'PHY TC' /sys/class/drm/card*-eDP-2/ddc/name; then
+		pass "Kernel" "$krel"
+	else
+		warn "Kernel" "$krel: works, but 7.3.8 or later is better for the bottom screen (7.4 recommended)"
+	fi
+	;;
+*) warn "Kernel" "$krel: older kernels lack Panther Lake fixes, use 7.3.8 or later (7.4 recommended)" ;;
 esac
 
 . /etc/os-release 2>/dev/null

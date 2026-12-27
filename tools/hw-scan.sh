@@ -269,13 +269,23 @@ health_summary() {
 	# Display
 	t="$(grep -c 'DSB 0 poll error' <<<"$k")"
 	((t == 0)) && pass "No xe DSB poll errors" || warn "xe DSB poll errors: $t"
-	# Bottom panel (eDP-2, pipe B / PHY B) wedge, xe #7764 / #9196: usually after powering on
-	# with the keyboard lying on the bottom screen. Only a full power reset clears it.
-	if grep -q -E "PHY B failed|DDI BUF B|pipe B\] flip_done timed out|AUX B/DDI B/PHY B: timeout|Failed to read DPCD register 0x60" <<<"$k"; then
-		fail "Bottom panel (eDP-2) wedged this boot: full power reset needed (unplug charger, hold power 15 s), then power on with the keyboard lifted"
+	# Display microcontroller firmware: v2.38 (linux-firmware 20261224) breaks Panel Replay
+	t="$(sed -n 's|.*Finished loading DMC firmware i915/xe3lpd_dmc\.bin (v\([0-9.]*\)).*|\1|p' <<<"$k" | tail -n 1)"
+	if [[ $t == 2.38 ]]; then
+		fail "Display firmware DMC v$t: Panel Replay timeouts, slow boot (xe #10013; apply display-dmc-firmware and reboot)"
+	elif [[ -n $t ]]; then
+		pass "Display firmware DMC v$t"
 	fi
-	grep -q -i -E "vblank wait timed out|Timed out waiting (for )?PSR idle|pipe A\] flip_done timed out|DSB [0-9]+ timed out waiting for idle" <<<"$k" &&
-		fail "xe vblank/PSR/flip/DSB timeouts on the top panel (risk of hang on suspend/modeset; fallback: xe.enable_panel_replay=0 xe.enable_psr=1)"
+	# Bottom panel (eDP-2, pipe B / PHY B) wedge, xe #7764 / #9196: after powering on with the
+	# keyboard lying on the bottom screen, on kernels before 6.18.67 / 7.3.8 / 7.4 without
+	# display-edp2-tcss. Only a full power reset clears it.
+	if grep -q -E "PHY B failed|DDI BUF B|pipe B\] flip_done timed out|AUX B/DDI B/PHY B: timeout|Failed to read DPCD register 0x60" <<<"$k"; then
+		fail "Bottom panel (eDP-2) wedged this boot: full power reset needed (unplug charger, hold power 15 s), then power on with the keyboard lifted (kernels 7.3.8 and 7.4 have the fix)"
+	fi
+	if grep -q -i -E "vblank wait timed out|Timed out waiting (for )?PSR idle|pipe A\] flip_done timed out|DSB [0-9]+ timed out waiting for idle" <<<"$k"; then
+		[[ $t == 2.38 ]] && t="likely DMC v$t, see above" || t="fallback: xe.enable_panel_replay=0 xe.enable_psr=1"
+		fail "xe vblank/PSR/flip/DSB timeouts on the top panel (risk of hang on suspend/modeset; $t)"
+	fi
 	grep -q "plane .* fault" <<<"$k" && warn "xe plane faults present"
 	# bpp of every active pipe (inactive pipes report bpp=0, e.g. while the screen is blanked)
 	t="$(as_root awk '/^\[CRTC/{a=0} /uapi: enable=yes, active=yes/{a=1} a && /pipe src=/{match($0,/bpp=[0-9]+/); print substr($0,RSTART+4,RLENGTH-4)}' \
