@@ -1,0 +1,3 @@
+# zenbook-duo-2026-linux (input-bluetooth-priority): Bluetooth LE keyboards and mice send
+# every report through bluetoothd; the packaged rule runs it at idle CPU and I/O priority.
+{ "name": "bluetoothd", "nice": 0, "sched": "normal", "ioclass": "best-effort", "ionice": 4 }
