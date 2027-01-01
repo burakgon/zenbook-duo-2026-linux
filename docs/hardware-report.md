@@ -157,6 +157,7 @@ Verified on hardware: laptop layout, upright (book) mode, touch, and the login s
 
 - The touchpad (hid-multitouch, 126×74 mm, reports `ABS_MT_TOOL_TYPE` but no pressure or touch size) is on USB when docked and on Bluetooth when detached. systemd's `65-integration.rules` sets `ID_INTEGRATION=external` for both, and libinput 1.32 skips disable-while-typing, edge palm zones and `MT_TOOL_PALM` handling on external touchpads (`Disable-w-typing: n/a`).
 - Fix: a libinput quirk `AttrTPKComboLayout=below` for `0b05:1cd7` and `0b05:1cd8`. An external touchpad+keyboard combo gets the same palm handling as an internal touchpad and pairs DWT with the keyboard of the same vendor/product (`palm: dwt activated with … Touchpad<->Asus Keyboard`).
+- Bluetooth: the keyboard's touchpad is a BlueZ uHID device (`0005:0000:0000.0027`, `PRODUCT=5/0/0/0`): the device is created before BlueZ reads the PnP ID (`Modalias: usb:v0B05p1CD8d0308`), so `MatchVendor`/`MatchProduct` never match it. A second quirk section matches `MatchName=*Zenbook Duo Keyboard Touchpad` instead. Verified 2026-12-22: `/org/kde/KWin/InputDevice/event18` reported `supportsDisableWhileTyping = false` before and `true` after, and the checkbox appears in System Settings → Touchpad.
 - Marking the devices internal instead (like libinput's ROG Flow Z13 quirk) would pair the keyboard with the lid switch: with the keyboard detached and the laptop closed on an external monitor, a key press would report the lid as open, and the touchpad would be disabled. The combo layout has neither effect.
 
 #### 3.3.2 Touchpad motion on Bluetooth and axis resolution (`touchpad-motion`)
@@ -386,7 +387,7 @@ Measured over 30 s idle on battery: `duo-rotate`, `zenbook-duo-profile-sync` and
 | P1 | `system-health`: DKMS check after kernel updates, fix check at login | ✅ notifies only on problems |
 | P2 | `desktop-power-widget`: live power draw in the panel | ✅ |
 | P1 | Bluetooth keyboard | ✅ pairs; backlight and keys work |
-| P1 | `touchpad-palm`: palm rejection and disable-while-typing on the keyboard's touchpad | ✅ USB verified (DWT paired); Bluetooth to be confirmed |
+| P1 | `touchpad-palm`: palm rejection and disable-while-typing on the keyboard's touchpad | ✅ USB verified (DWT paired); Bluetooth verified 2026-12-22 (KWin `supportsDisableWhileTyping`) |
 | P1 | `touchpad-motion`: no dropped motion on Bluetooth, equal axis resolution | ✅ 0 instead of 47 discards in a replayed recording |
 | P2 | `touchpad-accel` (optional): Apple's trackpad acceleration in KWin until Plasma 6.9 | ✅ loaded by KWin since 2026-10-28 |
 | P2 | `display-dpcd-backlight`: panel brightness over DPCD | ✅ |

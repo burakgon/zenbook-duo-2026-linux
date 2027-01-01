@@ -9,4 +9,13 @@ MatchUdevType=touchpad
 MatchVendor=0x0B05
 MatchProduct=0x1CD7;0x1CD8
 AttrTPKComboLayout=below
+
+# Bluetooth only: the keyboard's touchpad is a BlueZ uHID device created before
+# BlueZ has read the PnP ID, so the kernel reports vendor 0 / product 0 and the
+# section above never matches. Match the input device name instead
+# ("ASUS Zenbook Duo Keyboard Touchpad").
+[ASUS Zenbook Duo 2026 keyboard touchpad (no USB IDs)]
+MatchUdevType=touchpad
+MatchName=*Zenbook Duo Keyboard Touchpad
+AttrTPKComboLayout=below
 # <<< zenbook-duo-2026-linux touchpad-palm
