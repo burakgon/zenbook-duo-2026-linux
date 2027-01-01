@@ -8,6 +8,7 @@ Turns on palm rejection and disable-while-typing for the keyboard's touchpad, do
 
 ## What it changes
 - Adds a section to `/etc/libinput/local-overrides.quirks` (the file is created if missing; anything else in it is kept) that marks the touchpad as the lower half of a touchpad+keyboard combo (`AttrTPKComboLayout=below`), for both product IDs.
+- On Bluetooth the touchpad is a BlueZ uHID device created before BlueZ has read the PnP ID, so the kernel reports vendor 0 / product 0 (`0005:0000:0000`, `PRODUCT=5/0/0/0`) and the ID-based section never matches. A second section adds the same `AttrTPKComboLayout=below` for any touchpad whose name contains *Zenbook Duo Keyboard Touchpad*.
 - With that, libinput pairs the touchpad with the keyboard of the same device and turns on:
   - disable-while-typing (touches that start while you type are ignored for a moment; it can be switched off in System Settings → Touchpad),
   - palm zones along the left, right and top edges,
